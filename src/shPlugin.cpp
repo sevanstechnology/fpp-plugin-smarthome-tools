@@ -132,6 +132,7 @@ Json::Value foundToJson(Found const& f) {
     v["supported"] = f.supported;
     v["slow"] = f.slow;
     v["pixelCount"] = f.pixelCount;
+    v["unit"] = f.unit;
     v["outletNames"] = Json::Value(Json::arrayValue);
     for (auto const& n : f.outletNames) {
         v["outletNames"].append(n);
@@ -150,6 +151,8 @@ Found foundFromJson(Json::Value const& v) {
     f.model = v.get("model", "").asString();
     f.protocol = v.get("protocol", "").asString();
     f.pixelCount = v.get("pixelCount", 0).asInt();
+    f.unit = v.get("unit", 0).asInt();
+    f.supported = v.get("supported", true).asBool();
     f.slow = v.get("slow", false).asBool();
     if (v["outletNames"].isArray()) {
         for (auto const& n : v["outletNames"]) {
@@ -180,6 +183,7 @@ public:
         m_drivers["wiz"] = std::make_unique<sh::WizDriver>();
         sh::addNewDrivers(m_drivers);
         loadRegistry();
+        loadSecrets();
         rebuild();
         registerCommands();
         m_worker = std::thread(&SmartHomePlugin::workerLoop, this);
@@ -239,6 +243,41 @@ public:
         }
     }
 
+    void loadSecrets() {
+        std::lock_guard<std::mutex> l(m_regMutex);
+        if (auto* hue = dynamic_cast<sh::HueDriver*>(driver("hue"))) {
+            Json::Value const& h = m_reg.secrets["hue"];
+            if (h.isObject()) {
+                for (auto const& mac : h.getMemberNames()) {
+                    hue->setUser(mac, h[mac].asString());
+                }
+            }
+        }
+    }
+
+    Json::Value pair(Json::Value const& b) {
+        Json::Value v;
+        auto* hue = dynamic_cast<sh::HueDriver*>(driver(b.get("brand", "hue").asString()));
+        if (!hue) {
+            v["error"] = "This brand doesn't pair";
+            return v;
+        }
+        std::string user, mac, err;
+        if (!hue->pair(b.get("ip", "").asString(), user, mac, err)) {
+            v["error"] = err;
+            return v;
+        }
+        {
+            std::lock_guard<std::mutex> l(m_regMutex);
+            m_reg.secrets["hue"][mac] = user;
+            saveRegistry();
+        }
+        rebuild("hue");
+        v["ok"] = true;
+        v["mac"] = mac;
+        return v;
+    }
+
     // Caller holds m_regMutex.
     bool saveRegistry() {
         if (!m_reg.save(cfg("plugin.smarthome.json"))) {
@@ -255,7 +294,8 @@ public:
 
     // Makes the live device list match the registry. Devices whose control
     // fields didn't change are kept as they are.
-    void rebuild() {
+    // `reopenBrand`: reopen every device of that brand (e.g. after pairing).
+    void rebuild(std::string const& reopenBrand = "") {
         std::vector<DeviceRecord> records;
         {
             std::lock_guard<std::mutex> l(m_regMutex);
@@ -271,7 +311,8 @@ public:
         std::set<Live*> kept;
         for (auto const& r : records) {
             auto it = byId.find(r.id);
-            if (it != byId.end() && controlKey(it->second->record()) == controlKey(r)) {
+            if (it != byId.end() && controlKey(it->second->record()) == controlKey(r) && it->second->hasEndpoint() &&
+                r.brand != reopenBrand) {
                 it->second->updateMeta(r);
                 next->push_back(it->second);
                 kept.insert(it->second.get());
@@ -744,6 +785,9 @@ public:
             if (d.brand != f.brand) {
                 continue;
             }
+            if (f.unit > 0 && d.outlet != f.unit) {
+                continue;  // another light on the same bridge
+            }
             bool const sameMac = !f.mac.empty() && d.mac == f.mac;
             if (sameMac && d.ip != f.ip) {
                 status = "moved";
@@ -800,6 +844,9 @@ public:
             std::lock_guard<std::mutex> l(m_regMutex);
             for (auto const& item : req["devices"]) {
                 Found const f = foundFromJson(item);
+                if (!f.supported) {
+                    continue;
+                }
                 std::string const owner = item.get("owner", "external").asString();
                 std::string const group = item.get("group", "").asString();
                 std::string const name = item.get("name", f.name).asString();
@@ -831,7 +878,7 @@ public:
                         make(static_cast<int>(i + 1), n, Kind::Outlet);
                     }
                 } else {
-                    make(0, name, f.kind);
+                    make(f.unit, name, f.kind);
                 }
             }
             m_reg.allocate();
@@ -1041,6 +1088,9 @@ public:
             }
             rebuild();
             return write(devicesJson());
+        }
+        if (parts[0] == "pair" && post) {
+            return write(pair(b));
         }
         if (parts[0] == "credentials" && post) {
             // The page saved a new Kasa/Tapo account (as hashes) in the plugin settings.

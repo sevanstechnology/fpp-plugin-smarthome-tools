@@ -23,6 +23,8 @@ public:
     std::vector<DeviceRecord> devices;
     unsigned channelBase = 0;   // 0 = not chosen yet
     std::string scanRanges;
+    // Pairings and other per-brand secrets, e.g. {"hue": {"AA:BB:..": "username"}}.
+    Json::Value secrets{ Json::objectValue };
 
     bool load(std::string const& path);
     bool save(std::string const& path) const;   // writes a temp file and renames it

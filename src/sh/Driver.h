@@ -28,6 +28,7 @@ struct Found {
     std::string note;        // why something is missing, e.g. "Name unknown: wrong account"
     std::vector<std::string> outletNames;  // non-empty for strips: one entry per outlet
     int pixelCount = 0;
+    int unit = 0;            // one of several lights behind a bridge (Hue): its number; stored as the record's outlet
     bool supported = true;   // false: found, but the plugin can't drive it (reason in note)
     bool slow = false;       // device limits its command rate: not for fast sequences
     Json::Value extra;       // copied to DeviceRecord::extra when added

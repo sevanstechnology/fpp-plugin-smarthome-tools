@@ -31,6 +31,7 @@ Json::Value Registry::toJson() const {
     v["version"] = 2;
     v["channelBase"] = channelBase;
     v["scanRanges"] = scanRanges;
+    v["secrets"] = secrets.isObject() ? secrets : Json::Value(Json::objectValue);
     v["devices"] = Json::Value(Json::arrayValue);
     for (auto const& d : devices) {
         v["devices"].append(d.toJson());
@@ -42,6 +43,7 @@ void Registry::fromJson(Json::Value const& v) {
     devices.clear();
     channelBase = v.get("channelBase", 0).asUInt();
     scanRanges = v.get("scanRanges", "").asString();
+    secrets = v["secrets"].isObject() ? v["secrets"] : Json::Value(Json::objectValue);
     if (v["devices"].isArray()) {
         for (auto const& e : v["devices"]) {
             upsert(DeviceRecord::fromJson(e));

@@ -58,6 +58,7 @@ public:
     Sender const* sender() const { return m_sender.get(); }
 
     std::string describe() const;
+    bool hasEndpoint() const { return m_endpoint != nullptr; }
 
 private:
     void noteResult(bool ok);
