@@ -1,0 +1,20 @@
+{
+	"repoName": "fpp-plugin-wiz",
+	"name": "WiZ Plugin for FPP",
+	"author": "Sevnas Technology (sevanstechnology)",
+	"description": "Drives WiZ bulbs, strips and plugs from sequences and FPP commands over the local network, with discovery that finds devices across subnets and follows them when their IP changes.",
+	"homeURL": "https://github.com/sevanstechnology/fpp-plugin-wiz",
+	"srcURL": "https://github.com/sevanstechnology/fpp-plugin-wiz.git",
+	"bugURL": "https://github.com/sevanstechnology/fpp-plugin-wiz/issues",
+	"iconURL": "https://raw.githubusercontent.com/sevanstechnology/fpp-plugin-wiz/main/icon.png",
+	"allowUpdates": 1,
+	"versions": [
+		{
+			"minFPPVersion": "10.0",
+			"maxFPPVersion": "10.99",
+			"branch": "main",
+			"sha": "",
+			"allowUpdates": 1
+		}
+	]
+}
