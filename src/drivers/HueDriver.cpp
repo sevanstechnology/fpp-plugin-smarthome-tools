@@ -92,6 +92,15 @@ public:
         }
         return put(b);
     }
+    bool level(int percent) override {
+        Json::Value b;
+        b["transitiontime"] = 0;
+        b["on"] = percent > 0;
+        if (percent > 0) {
+            b["bri"] = std::max(1, std::min(100, percent) * 254 / 100);
+        }
+        return put(b);
+    }
     Status query() override {
         Status st;
         if (m_user.empty()) {

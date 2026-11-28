@@ -59,12 +59,14 @@ static void govee() {
     std::atomic<bool> stop{ false };
     fakeLog("govee");
     CHECK(ep->apply(State::rgb(128, 0, 0), stop));
-    std::this_thread::sleep_for(100ms);
-    Json::Value const log = fakeLog("govee");
+    // Govee doesn't acknowledge, so give the fake a moment to take them all.
     bool sawColor = false, sawBright = false;
-    for (auto const& m : log) {
-        if (m["cmd"].asString() == "colorwc" && m["data"]["color"]["r"].asInt() == 255) sawColor = true;
-        if (m["cmd"].asString() == "brightness" && m["data"]["value"].asInt() == 50) sawBright = true;
+    for (int i = 0; i < 20 && !(sawColor && sawBright); ++i) {
+        std::this_thread::sleep_for(50ms);
+        for (auto const& m : fakeLog("govee")) {
+            if (m["cmd"].asString() == "colorwc" && m["data"]["color"]["r"].asInt() == 255) sawColor = true;
+            if (m["cmd"].asString() == "brightness" && m["data"]["value"].asInt() == 50) sawBright = true;
+        }
     }
     CHECK(sawColor && sawBright);
     sh::Status const s = ep->query();
@@ -111,8 +113,14 @@ static void twinkly() {
     CHECK(log.size() == 2 && log[0]["color"]["blue"].asInt() == 30 && log[1]["mode"].asString() == "color");
     sh::Status st = ep->query();
     CHECK(st.online && st.on == 1);
-    // 400 LEDs x 3 = 1200 bytes: two fragments of 900 and 300.
+    // FPP idling (all black, nothing lit yet) doesn't take the Twinkly over.
     std::vector<uint8_t> frame(1200, 0);
+    fakeLog("twinkly");
+    fakeLog("twinkly_rt");
+    ep->frame(frame.data(), frame.size());
+    std::this_thread::sleep_for(1500ms);
+    CHECK(fakeLog("twinkly_rt").size() == 0 && fakeLog("twinkly").size() == 0);
+    // 400 LEDs x 3 = 1200 bytes: two fragments of 900 and 300.
     frame[0] = 255;
     frame[1] = 1;
     frame[2] = 2;
@@ -127,6 +135,13 @@ static void twinkly() {
         CHECK(rt[0]["first"][0].asInt() == 255 && rt[0]["first"][2].asInt() == 2);
     }
     CHECK(fakeLog("twinkly").size() == 1);  // switched to real-time mode once
+    // Back to black and still: frames stop within about 5 s.
+    std::fill(frame.begin(), frame.end(), 0);
+    ep->frame(frame.data(), frame.size());
+    std::this_thread::sleep_for(6500ms);
+    fakeLog("twinkly_rt");
+    std::this_thread::sleep_for(1500ms);
+    CHECK(fakeLog("twinkly_rt").size() == 0);
 }
 
 static void shelly() {

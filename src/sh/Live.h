@@ -44,6 +44,7 @@ public:
     bool apply(State const& s);
     bool white(int kelvin, int percent);
     bool scene(int id, int percent, int speed);
+    bool level(int percent);
     Status query();
 
     DeviceRecord record() const;

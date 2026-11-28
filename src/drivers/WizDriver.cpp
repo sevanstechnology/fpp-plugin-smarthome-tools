@@ -20,6 +20,18 @@ public:
         }
         return ok(wiz::request(m_ip, wiz::setPilotWhite(kelvin, percent), std::chrono::milliseconds(300), 3, m_port));
     }
+    bool level(int percent) override {
+        if (percent <= 0) {
+            return ok(wiz::request(m_ip, wiz::setPilotState(false), std::chrono::milliseconds(300), 3, m_port));
+        }
+        Json::Value v;
+        v["method"] = "setPilot";
+        v["params"]["state"] = true;
+        v["params"]["dimming"] = std::max(10, std::min(100, percent));
+        Json::StreamWriterBuilder b;
+        b["indentation"] = "";
+        return ok(wiz::request(m_ip, Json::writeString(b, v), std::chrono::milliseconds(300), 3, m_port));
+    }
     bool scene(int id, int percent, int speed) override {
         return ok(wiz::request(m_ip, wiz::setPilotScene(id, percent, speed), std::chrono::milliseconds(300), 3, m_port));
     }

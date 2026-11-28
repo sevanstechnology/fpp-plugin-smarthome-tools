@@ -113,7 +113,11 @@ void Device::onFrame(uint8_t const* data, size_t frameSize) {
         m_sender->force(s);
     } else if (!m_primed) {
         m_primed = true;
-        m_sender->prime(s);
+        if (s.kind == State::Kind::Off) {
+            m_sender->prime(s);  // FPP idling at start: don't switch it off
+        } else {
+            m_sender->request(s);
+        }
     } else {
         m_sender->request(s);
     }

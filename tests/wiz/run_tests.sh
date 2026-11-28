@@ -20,7 +20,3 @@ trap 'kill $SERVER 2>/dev/null' EXIT
 sleep 0.5
 
 ./wiz_tests "$PORT"
-
-if command -v php >/dev/null; then
-    php test_discovery.php "$PORT"
-fi

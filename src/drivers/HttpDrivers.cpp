@@ -163,6 +163,9 @@ public:
         int const mireds = std::clamp(kelvin > 0 ? 1000000 / kelvin : 370, 153, 500);
         return cmnd("Backlog Power On; CT " + std::to_string(mireds) + "; Dimmer " + std::to_string(percent));
     }
+    bool level(int percent) override {
+        return percent <= 0 ? cmnd("Power Off") : cmnd("Backlog Power On; Dimmer " + std::to_string(std::min(100, percent)));
+    }
     Status query() override {
         Status st;
         HttpResult r = httpRequest("GET", m_ip, m_port, "/cm?cmnd=" + urlEncode("Status 11"));

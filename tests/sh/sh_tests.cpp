@@ -211,13 +211,27 @@ static void wizTests(uint16_t port) {
             std::this_thread::sleep_for(10ms);
         }
         CHECK(live.sender()->stats().delivered == 1);
+        live.stop();
+    }
+    {
+        // A device whose very first frame is already lit (added mid-show) is sent it.
+        sh::Live live(r, drv.open(r));
+        live.start(nullptr, nullptr);
+        uint8_t frame[8] = { 0 };
+        frame[1] = 0;
+        frame[2] = 255;
+        live.onFrame(frame, sizeof(frame));
+        for (int i = 0; i < 100 && !(live.sender()->idle() && live.sender()->stats().delivered == 1); ++i) {
+            std::this_thread::sleep_for(10ms);
+        }
+        CHECK(live.sender()->stats().delivered == 1);
         sh::Status const s = live.query();
         CHECK(s.online && s.on == 1);
         CHECK(live.apply(sh::State::off()));
         live.stop();
     }
     Json::Value const log = parse(wiz::request("127.0.0.1", "{\"method\":\"test_log\"}", 300ms, 2, port))["result"]["pilots"];
-    CHECK(log.size() == 2 && log[0]["g"].asInt() == 255 && log[1]["state"].asBool() == false);
+    CHECK(log.size() == 3 && log[0]["g"].asInt() == 255 && log[1]["g"].asInt() == 255 && log[2]["state"].asBool() == false);
 
     std::puts("an unanswered device reports offline");
     sh::DeviceRecord gone = r;

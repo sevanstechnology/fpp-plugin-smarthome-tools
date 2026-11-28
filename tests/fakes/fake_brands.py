@@ -15,12 +15,38 @@ Layout (all on loopback):
   Hue       127.0.0.6  HTTP 18091 bridge with two lights
 """
 import base64
+import sys
 import json
 import socket
 import struct
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+
+# "python3 fake_brands.py" = the test layout above. "python3 fake_brands.py real
+# govee lifx ..." = only those brands, on 0.0.0.0 and their real ports, for a
+# container of its own on a Docker network (log server on :18099).
+REAL = len(sys.argv) > 1 and sys.argv[1] == "real"
+WANT = set(sys.argv[2:]) if REAL else None
+ANY = "0.0.0.0"
+P = {"govee_scan": 4001 if REAL else 14001, "govee_reply": 4002 if REAL else 14002, "govee_ctl": 4003 if REAL else 14003,
+     "lifx": 56700 if REAL else 56701, "tw_disc": 5555 if REAL else 15555, "tw_http": 80 if REAL else 18090,
+     "tw_rt": 7777 if REAL else 17777, "http": 80 if REAL else 18091, "yl_ssdp": 1982 if REAL else 11982,
+     "yl_tcp": 55443 if REAL else 15443}
+
+
+def ip(test_ip):
+    return ANY if REAL else test_ip
+
+
+MYIP = "127.0.0.1"
+if REAL:
+    try:
+        _s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        _s.connect(("10.255.255.255", 1))
+        MYIP = _s.getsockname()[0]
+    except OSError:
+        pass
 
 LOCK = threading.Lock()
 LOG = {k: [] for k in ("govee", "lifx", "twinkly", "twinkly_rt", "shelly1", "shelly2", "tasmota", "yeelight", "hue")}
@@ -39,9 +65,9 @@ def thread(fn, *a):
 def govee():
     scan = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     scan.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    scan.bind(("127.0.0.1", 14001))
+    scan.bind((ip("127.0.0.1"), P["govee_scan"]))
     ctl = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    ctl.bind(("127.0.0.1", 14003))
+    ctl.bind((ip("127.0.0.1"), P["govee_ctl"]))
     state = {"onOff": 0, "brightness": 100}
 
     def scans():
@@ -49,10 +75,9 @@ def govee():
             data, addr = scan.recvfrom(4096)
             msg = json.loads(data)["msg"]
             if msg["cmd"] == "scan":
-                reply = {"msg": {"cmd": "scan", "data": {"ip": "127.0.0.1", "device": "1F:80:C5:32:32:36:72:4E",
-                                                          "sku": "H6159", "bleVersionHard": "3.01.01",
+                reply = {"msg": {"cmd": "scan", "data": {"ip": MYIP, "device": "1F:80:C5:32:32:36:72:4E", "sku": "H6159", "bleVersionHard": "3.01.01",
                                                           "wifiVersionSoft": "1.02.11"}}}
-                scan.sendto(json.dumps(reply).encode(), (addr[0], 14002))
+                scan.sendto(json.dumps(reply).encode(), (addr[0], P["govee_reply"]))
 
     thread(scans)
     while True:
@@ -60,7 +85,7 @@ def govee():
         msg = json.loads(data)["msg"]
         if msg["cmd"] == "devStatus":
             reply = {"msg": {"cmd": "devStatus", "data": dict(state, color={"r": 0, "g": 0, "b": 0}, colorTemInKelvin=0)}}
-            ctl.sendto(json.dumps(reply).encode(), (addr[0], 14002))
+            ctl.sendto(json.dumps(reply).encode(), (addr[0], P["govee_reply"]))
         else:
             log("govee", msg)
             if msg["cmd"] == "turn":
@@ -75,7 +100,7 @@ LIFX_MAC = bytes.fromhex("d073d5112233")
 
 def lifx():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.bind(("127.0.0.1", 56701))
+    s.bind((ip("127.0.0.1"), P["lifx"]))
     st = {"power": 0, "hsbk": (0, 0, 65535, 3500)}
 
     def reply(addr, req_hdr, typ, payload=b""):
@@ -95,7 +120,7 @@ def lifx():
         if size != len(data) or (proto & 0xFFF) != 1024:
             continue
         if typ == 2:      # GetService
-            reply(addr, data, 3, struct.pack("<BI", 1, 56701))
+            reply(addr, data, 3, struct.pack("<BI", 1, P["lifx"]))
         elif typ == 101:  # GetLight
             label = b"Living Room Lamp".ljust(32, b"\0")
             reply(addr, data, 107, struct.pack("<HHHHhH", *st["hsbk"], 0, st["power"]) + label + b"\0" * 8)
@@ -119,7 +144,7 @@ TW = {"token": base64.b64encode(b"ABCDEFGH").decode(), "verified": False, "mode"
 
 def twinkly_discovery():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.bind(("127.0.0.1", 15555))
+    s.bind((ip("127.0.0.1"), P["tw_disc"]))
     while True:
         data, addr = s.recvfrom(1024)
         if data == b"\x01discover":
@@ -128,7 +153,7 @@ def twinkly_discovery():
 
 def twinkly_rt():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.bind(("127.0.0.1", 17777))
+    s.bind((ip("127.0.0.1"), P["tw_rt"]))
     while True:
         data, _ = s.recvfrom(4096)
         ok = data[0] == 3 and data[1:9] == b"ABCDEFGH" and TW["mode"] == "rt"
@@ -288,12 +313,12 @@ YL = {"power": "off", "bright": "100"}
 
 def yeelight_ssdp():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.bind(("127.0.0.1", 11982))
+    s.bind((ip("127.0.0.1"), P["yl_ssdp"]))
     while True:
         data, addr = s.recvfrom(2048)
         if b"M-SEARCH" in data and b"wifi_bulb" in data:
             s.sendto((
-                "HTTP/1.1 200 OK\r\nCache-Control: max-age=3600\r\nLocation: yeelight://127.0.0.1:15443\r\n"
+                "HTTP/1.1 200 OK\r\nCache-Control: max-age=3600\r\nLocation: yeelight://" + MYIP + ":" + str(P["yl_tcp"]) + "\r\n"
                 "Server: POSIX UPnP/1.0 YGLC/1\r\nid: 0x000000000015243f\r\nmodel: color\r\nfw_ver: 18\r\n"
                 "support: get_prop set_power set_rgb set_bright set_ct_abx\r\npower: off\r\nbright: 100\r\n"
                 "name: " + base64.b64encode(b"Bedroom Bulb").decode() + "\r\n\r\n").encode(), addr)
@@ -302,7 +327,7 @@ def yeelight_ssdp():
 def yeelight_tcp():
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    srv.bind(("127.0.0.1", 15443))
+    srv.bind((ip("127.0.0.1"), P["yl_tcp"]))
     srv.listen(8)
     while True:
         c, _ = srv.accept()
@@ -383,12 +408,23 @@ def http(ip, port, handler):
     ThreadingHTTPServer((ip, port), handler).serve_forever()
 
 
-for fn in (govee, lifx, twinkly_discovery, twinkly_rt, yeelight_ssdp, yeelight_tcp):
-    thread(fn)
-thread(http, "127.0.0.1", 18090, Twinkly)
-thread(http, "127.0.0.3", 18091, Shelly1)
-thread(http, "127.0.0.4", 18091, Shelly2)
-thread(http, "127.0.0.5", 18091, Tasmota)
-thread(http, "127.0.0.6", 18091, Hue)
-print("fake brands up", flush=True)
-http("127.0.0.9", 18099, Log)
+if REAL:
+    udp = {"govee": [govee], "lifx": [lifx], "twinkly": [twinkly_discovery, twinkly_rt], "yeelight": [yeelight_ssdp, yeelight_tcp]}
+    web = {"twinkly": Twinkly, "shelly1": Shelly1, "shelly2": Shelly2, "tasmota": Tasmota, "hue": Hue}
+    for b in WANT:
+        for fn in udp.get(b, []):
+            thread(fn)
+        if b in web:
+            thread(http, ANY, P["tw_http"] if b == "twinkly" else P["http"], web[b])
+    print("fake brands (real ports):", " ".join(sorted(WANT)), flush=True)
+    http(ANY, 18099, Log)
+else:
+    for fn in (govee, lifx, twinkly_discovery, twinkly_rt, yeelight_ssdp, yeelight_tcp):
+        thread(fn)
+    thread(http, "127.0.0.1", 18090, Twinkly)
+    thread(http, "127.0.0.3", 18091, Shelly1)
+    thread(http, "127.0.0.4", 18091, Shelly2)
+    thread(http, "127.0.0.5", 18091, Tasmota)
+    thread(http, "127.0.0.6", 18091, Hue)
+    print("fake brands up", flush=True)
+    http("127.0.0.9", 18099, Log)

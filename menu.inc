@@ -7,10 +7,8 @@
 # wrap - 0/1 to hide or display the FPP header, menu, and footer on this page.
 
 $menuEntries = Array(
-	Array('text' => 'Smart Home - TP-Link/Kasa/Tapo', 'type' => 'output', 'page' => 'tplink_setup.php', 'wrap' => 1),
-	Array('text' => 'Smart Home - WiZ', 'type' => 'output', 'page' => 'wiz_setup.php', 'wrap' => 1),
-	Array('text' => 'Smart Home - TP-Link Discovery', 'type' => 'help', 'page' => 'tplink_about.php', 'wrap' => 1),
-	Array('text' => 'Smart Home - WiZ Discovery', 'type' => 'help', 'page' => 'wiz_about.php', 'wrap' => 1),
+	Array('text' => 'Smart Home Tools', 'type' => 'output', 'page' => 'smarthome.php', 'wrap' => 1),
+	Array('text' => 'Smart Home Tools', 'type' => 'status', 'page' => 'smarthome.php', 'wrap' => 1),
 );
 
 ##############################################################################

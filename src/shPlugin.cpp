@@ -983,10 +983,7 @@ public:
             ok = each(devs, [&](Live& d) { return d.apply(s); });
         } else if (action == "level") {
             int const p = b.get("level", 100).asInt();
-            ok = each(devs, [&](Live& d) {
-                auto const r = d.record();
-                return r.kind == Kind::LightRGB ? d.white(r.kelvin > 0 ? r.kelvin : 2700, p) : d.white(r.kelvin, p);
-            });
+            ok = each(devs, [&](Live& d) { return d.level(p); });
         } else if (action == "white") {
             ok = each(devs, [&](Live& d) { return d.white(b.get("kelvin", 2700).asInt(), b.get("level", 100).asInt()); });
         } else if (action == "identify") {

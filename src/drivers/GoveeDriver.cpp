@@ -63,6 +63,13 @@ public:
         ok = send(cmd("colorwc", d)) && ok;
         return send(cmd("brightness", obj("value", percent))) && ok;
     }
+    bool level(int percent) override {
+        if (percent <= 0) {
+            return send(cmd("turn", obj("value", 0)));
+        }
+        bool ok = send(cmd("turn", obj("value", 1)));
+        return send(cmd("brightness", obj("value", std::min(100, percent)))) && ok;
+    }
     Status query() override {
         Status st;
         std::lock_guard<std::mutex> l(GoveeDriver::replyPortMutex());
@@ -124,10 +131,7 @@ std::vector<Found> GoveeDriver::discover(DiscoverContext const& ctx) {
                  }
                  Found f;
                  f.brand = "govee";
-                 f.ip = d.get("ip", from).asString();
-                 if (!isIPv4(f.ip)) {
-                     f.ip = from;
-                 }
+                 f.ip = from;  // where the reply came from, not what the device says
                  // "device" is an 8-byte id whose last 6 bytes are the MAC.
                  std::string const dev = d.get("device", "").asString();
                  std::string hex;

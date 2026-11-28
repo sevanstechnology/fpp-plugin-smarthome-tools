@@ -32,13 +32,25 @@ public:
     bool streams() const override { return true; }
 
     // Frame thread: copy and wake the sender; never waits on the network.
+    // Black frames before anything was lit (FPP idling) are only remembered,
+    // so a Twinkly isn't taken over and blacked out when FPP starts.
     void frame(uint8_t const* rgb, size_t channels) override {
         std::unique_lock<std::mutex> l(m_m, std::try_to_lock);
         if (!l.owns_lock()) {
             return;  // the sender is copying; the next frame will do
         }
         if (m_frame.size() != channels || std::memcmp(m_frame.data(), rgb, channels) != 0) {
+            bool lit = false;
+            for (size_t i = 0; i < channels && !lit; ++i) {
+                lit = rgb[i] != 0;
+            }
+            bool const first = m_frame.empty();
             m_frame.assign(rgb, rgb + channels);
+            m_lit = lit;
+            if (first && !lit) {
+                return;
+            }
+            m_lastChange = std::chrono::steady_clock::now();
             m_dirty = true;
             l.unlock();
             m_cv.notify_one();
@@ -144,8 +156,17 @@ private:
                 if (m_stop) {
                     return;
                 }
+                // Hold real-time mode (a frame a second) while the show lights
+                // it, or for 5 s after the last change. Once it has been black
+                // and still that long, let go so the Twinkly goes back to its
+                // own effect.
+                bool const hold = m_lit || std::chrono::steady_clock::now() - m_lastChange < std::chrono::seconds(5);
+                if (!m_dirty && !hold) {
+                    inRealtime = false;
+                    continue;
+                }
                 if (!m_dirty && (frame.empty() || std::chrono::steady_clock::now() - lastSend < std::chrono::seconds(1))) {
-                    continue;  // keep real-time mode alive with a frame a second
+                    continue;
                 }
                 if (m_dirty) {
                     frame = m_frame;
@@ -208,6 +229,8 @@ private:
     std::condition_variable m_cv;
     std::vector<uint8_t> m_frame;
     bool m_dirty = false;
+    bool m_lit = false;
+    std::chrono::steady_clock::time_point m_lastChange{};
     bool m_stop = false;
     std::thread m_thread;
 };

@@ -86,9 +86,15 @@ void Live::onFrame(uint8_t const* data, size_t frameSize) {
         m_primed = true;
         m_sender->force(s);
     } else if (!m_primed) {
-        // Frames before any playlist: remember, don't switch devices at FPP start.
+        // The first frame this device sees: if it only says "off" (FPP idling
+        // at start), remember it without sending, so starting FPP doesn't
+        // switch devices off. Anything lit is sent.
         m_primed = true;
-        m_sender->prime(s);
+        if (s.kind == State::Kind::Off) {
+            m_sender->prime(s);
+        } else {
+            m_sender->request(s);
+        }
     } else {
         m_sender->request(s);
     }
@@ -128,6 +134,19 @@ bool Live::white(int kelvin, int percent) {
     {
         std::lock_guard<std::mutex> l(m_ioMutex);
         ok = m_endpoint->white(kelvin, percent);
+    }
+    noteResult(ok);
+    return ok;
+}
+
+bool Live::level(int percent) {
+    if (!m_endpoint) {
+        return false;
+    }
+    bool ok;
+    {
+        std::lock_guard<std::mutex> l(m_ioMutex);
+        ok = m_endpoint->level(percent);
     }
     noteResult(ok);
     return ok;

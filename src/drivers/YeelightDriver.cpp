@@ -62,6 +62,13 @@ public:
                call("set_ct_abx", "[" + std::to_string(std::clamp(kelvin, 1700, 6500)) + ",\"sudden\",0]") &&
                call("set_bright", "[" + std::to_string(std::min(100, percent)) + ",\"sudden\",0]");
     }
+    bool level(int percent) override {
+        if (percent <= 0) {
+            return call("set_power", R"(["off","sudden",0])");
+        }
+        return call("set_power", R"(["on","sudden",0])") &&
+               call("set_bright", "[" + std::to_string(std::min(100, percent)) + ",\"sudden\",0]");
+    }
     Status query() override {
         Status st;
         std::string const reply =
@@ -112,10 +119,13 @@ std::vector<Found> YeelightDriver::discover(DiscoverContext const& ctx) {
                  }
                  Found f;
                  f.brand = "yeelight";
+                 // The address the reply came from is the bulb's; the one in
+                 // Location can be stale or wrong behind NAT.
+                 f.ip = from;
                  std::string const hostPort = loc.substr(11);
-                 f.ip = hostPort.substr(0, hostPort.find(':'));
-                 if (!isIPv4(f.ip)) {
-                     f.ip = from;
+                 auto const colon = hostPort.find(':');
+                 if (colon != std::string::npos) {
+                     f.extra["controlPort"] = std::atoi(hostPort.c_str() + colon + 1);
                  }
                  std::string const model = header(reply, "model");
                  f.model = model;

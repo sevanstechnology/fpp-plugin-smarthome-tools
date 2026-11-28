@@ -61,6 +61,9 @@ public:
     virtual bool apply(State const& s, std::atomic<bool> const& stop) = 0;
     // White at a colour temperature; the default ignores the temperature.
     virtual bool white(int kelvin, int percent);
+    // Brightness only, keeping the colour where the brand allows it; the
+    // default sets white at that brightness.
+    virtual bool level(int percent) { return white(0, percent); }
     // A built-in scene/effect by number; false when the brand has none.
     virtual bool scene(int id, int percent, int speed) { return false; }
     // Asks the device how it is.
