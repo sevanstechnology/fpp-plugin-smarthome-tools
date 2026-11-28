@@ -1,7 +1,7 @@
 <?php
 // Runs the PHP discovery against fake_wiz.py (127.0.0.1 = RGB bulb,
 // 127.0.0.2 = plug). Usage: php test_discovery.php PORT
-require __DIR__ . "/../discover_common.php";
+require __DIR__ . "/../../wiz_discover_common.php";
 $failures = 0;
 function check($cond, $what) { global $failures; if (!$cond) { $failures++; fwrite(STDERR, "  FAIL $what\n"); } }
 $port = (int)$argv[1];

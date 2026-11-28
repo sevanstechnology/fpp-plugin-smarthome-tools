@@ -1,10 +1,10 @@
 // Tests for src/core. run_tests.sh starts fake_wiz.py and runs this.
 // Usage: wiz_tests PORT   (the fakes are 127.0.0.1 = RGB bulb, 127.0.0.2 = plug)
 
-#include "../src/core/WizDevice.h"
-#include "../src/core/WizProtocol.h"
-#include "../src/core/WizSender.h"
-#include "../src/core/WizSocket.h"
+#include "../../src/wiz/WizDevice.h"
+#include "../../src/wiz/WizProtocol.h"
+#include "../../src/wiz/WizSender.h"
+#include "../../src/wiz/WizSocket.h"
 
 #include <json/json.h>
 

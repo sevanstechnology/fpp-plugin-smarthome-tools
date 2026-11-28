@@ -1,3 +1,3 @@
 #!/bin/sh
 
-echo "Running fpp-plugin-wiz PreStart Script"
+echo "Running fpp-plugin-smarthome-tools PreStart Script"

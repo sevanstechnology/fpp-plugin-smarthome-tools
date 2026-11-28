@@ -22,8 +22,8 @@ SOFTWARE.
 
 ---
 
-Parts of this plugin (the icon, the page layout, and the structure of the
-discovery and config pages) come from fpp-plugin-tplink:
+This plugin includes fpp-plugin-tplink (its TP-Link, Kasa, Tapo, Govee and
+Tasmota code, icon and pages), used under its licence:
 
 MIT License
 

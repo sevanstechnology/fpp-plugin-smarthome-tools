@@ -1,1 +1,1 @@
-WiZ Plugin Help Page Placeholder
+Smart Home Tools Plugin Help Page Placeholder

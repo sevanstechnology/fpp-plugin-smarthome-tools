@@ -1,3 +1,3 @@
 #!/bin/bash
 
-# fpp-plugin-wiz uninstall script
+# fpp-plugin-smarthome-tools uninstall script

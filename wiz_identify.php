@@ -1,8 +1,8 @@
 <?php
-// POST ip=... here (plugin.php?plugin=fpp-plugin-wiz&page=identify.php&nopage=1)
+// POST ip=... here (plugin.php?plugin=fpp-plugin-smarthome-tools&page=wiz_identify.php&nopage=1)
 // to blink that WiZ device and put it back as it was.
 require_once "common.php";
-require_once __DIR__ . "/discover_common.php";
+require_once __DIR__ . "/wiz_discover_common.php";
 
 header("Content-Type: application/json");
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

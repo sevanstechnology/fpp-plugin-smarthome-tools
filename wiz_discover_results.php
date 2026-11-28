@@ -1,10 +1,10 @@
 <?php
 // Runs discovery and returns the results table as an HTML fragment for the
-// About page (plugin.php?plugin=fpp-plugin-wiz&page=discover_results.php&nopage=1).
+// About page (plugin.php?plugin=fpp-plugin-smarthome-tools&page=wiz_discover_results.php&nopage=1).
 //   sweep=1    also probe every address of this box's own networks
 //   range=...  also probe these addresses (192.168.20.0/24, 10.0.0.20-80, ...)
 require_once "common.php";
-require_once __DIR__ . "/discover_common.php";
+require_once __DIR__ . "/wiz_discover_common.php";
 
 header("Content-Type: text/html; charset=utf-8");
 header("Cache-Control: no-store");

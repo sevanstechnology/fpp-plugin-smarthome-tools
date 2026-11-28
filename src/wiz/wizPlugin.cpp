@@ -27,9 +27,10 @@
 #include "commands/Commands.h"
 #include "fppversion_defines.h"
 
-#include "core/WizDevice.h"
-#include "core/WizProtocol.h"
-#include "core/WizSocket.h"
+#include "WizDevice.h"
+#include "WizProtocol.h"
+#include "WizSocket.h"
+#include "../SmartHomeParts.h"
 
 using namespace std::chrono_literals;
 
@@ -87,7 +88,7 @@ std::string argStr(std::vector<std::string> const& args, size_t i, std::string c
 
 class WizPlugin : public FPPPlugin {
 public:
-    WizPlugin() : FPPPlugin("fpp-plugin-wiz") {
+    WizPlugin() : FPPPlugin("fpp-plugin-smarthome-tools-wiz") {
         LogInfo(VB_PLUGIN, "Initializing WiZ Plugin\n");
         readConfig();
         registerCommands();
@@ -479,8 +480,6 @@ private:
     bool m_findWanted = false;
 };
 
-extern "C" {
-FPPPlugin* createPlugin() {
+FPPPlugin* createWizPart() {
     return new WizPlugin();
-}
 }

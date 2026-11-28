@@ -1,18 +1,86 @@
-# fpp-plugin-wiz
+# fpp-plugin-smarthome-tools
 
-An FPP plugin for WiZ bulbs, light strips and smart plugs. It drives them from sequences and from FPP commands, directly over the local network. It doesn't use the WiZ cloud or Python.
+Smart home devices for FPP: one plugin for **TP-Link Kasa and Tapo** plugs, power strips and bulbs, **WiZ** bulbs, strips and plugs, **Govee** lights and **Tasmota** devices. It drives them from sequences and from FPP commands, directly over the local network. It doesn't use any cloud service or Python.
 
 Add this Plugin URL to FPP (Content Setup → Plugin Manager):
 
 ```
-https://raw.githubusercontent.com/sevanstechnology/fpp-plugin-wiz/main/pluginInfo.json
+https://raw.githubusercontent.com/sevanstechnology/fpp-plugin-smarthome-tools/main/pluginInfo.json
 ```
 
-Built for FPP 10. The design follows [fpp-plugin-tplink](https://github.com/computergeek1507/fpp-plugin-tplink) by Scott Hanson (computergeek1507).
+Built for FPP 10. The TP-Link, Kasa, Tapo, Govee and Tasmota support comes from [fpp-plugin-tplink](https://github.com/computergeek1507/fpp-plugin-tplink) by Scott Hanson (computergeek1507), including its improved discovery. The WiZ support follows the same design.
 
-## Finding devices
+## Menus
 
-**WiZ - About → Run Discovery** finds WiZ devices and adds them with one click.
+| Menu | Page |
+|---|---|
+| Input/Output Setup → **Smart Home - TP-Link/Kasa/Tapo** | TP-Link, Kasa, Tapo, Govee and Tasmota devices, and the Kasa/Tapo account |
+| Input/Output Setup → **Smart Home - WiZ** | WiZ devices |
+| Help → **Smart Home - TP-Link Discovery** | Find Kasa and Tapo devices and add them |
+| Help → **Smart Home - WiZ Discovery** | Find WiZ devices, identify them, and add them |
+
+Each half keeps its own device list, in the same files the separate plugins used: `plugin.tplink.json` and `plugin.wiz.json`. The FPP commands keep their names (`TPLink …` and `WiZ …`), so existing playlists keep working.
+
+## Moving from fpp-plugin-tplink or fpp-plugin-wiz
+
+Install this plugin, then uninstall the old one, so the same devices aren't driven twice.
+
+- Your device lists carry over as they are.
+- The Kasa/Tapo account carries over too. It is read from the old plugin's settings until you open the TP-Link page here, which then saves a copy under this plugin.
+
+## Using it with xLights
+
+Each device gets a model in xLights at a fixed channel. Its **Start Chan** in the plugin is that model's absolute start channel. The WiZ section below has the step-by-step, and the same steps apply to Kasa and Tapo plugs and bulbs.
+
+To test live from xLights, turn on **Input/Output Setup → Channel Inputs** in FPP, and tick **Keep Channel Numbers** on the xLights DDP controller.
+
+## TP-Link: Kasa, Tapo, Govee, Tasmota
+
+### Switching plugs from a sequence
+
+A start channel means the sequence owns the plug. When a playlist starts, the plug is sent the channel's state on the very first frame (so a channel at 0 turns it off right away, not 30 seconds in). After that the plugin sends a command only when the on/off state changes.
+
+In more detail, for TPLink Switch/Plug, Tasmota Switch and KasaKLAP Switch entries:
+
+- A channel value of 127 or more means on. Below 127 means off.
+- The plugin sends a command only when the on/off state changes. Holding the channel steady sends nothing more.
+- When a playlist starts, the first frame always sends, so a channel at 0 turns the plug off immediately. After that first send, only changes are acted on.
+- Each plug has one sender, so the sequence's commands to a plug never overlap and always arrive in order. If a plug does not answer, the plugin retries the latest state for up to 2 minutes, waiting longer each time (up to 8 seconds between tries), then gives up and says so in the log. A newer state from the sequence replaces the one being retried, is sent straight away, and gets 2 minutes of its own.
+- Leave the start channel at 0 for plugs you control with commands (playlist lead-ins, Home Assistant).
+
+The commands (TPLink Set Switch, TPLink Toggle Switch, TPLink All Switches On, Off and Toggle) work as before.
+
+### Tapo devices
+
+Tapo plugs, power strips and bulbs, and newer Kasa models that use TP-Link's SMART commands, are added as **KasaKLAP Switch** or **KasaKLAP Light** (called Tapo Switch/Tapo Light in earlier versions; existing entries keep working). They are controlled directly over the local network (TP-Link's KLAP protocol on port 80), with no cloud and no Python. Commands take a few tens of milliseconds once a session is open; the session is kept and reused for hours.
+
+- Enter your TP-Link ID (the email and password you use in the Kasa or Tapo app) once, under **Kasa/Tapo Account** on the **Smart Home - TP-Link/Kasa/Tapo** page. Every Tapo device, and every Kasa device on KLAP, uses it.
+- The password itself is not stored. The plugin keeps only the hash of the email and password that the devices check during login (`TapoAuthV1`/`TapoAuthV2`), so the Tapo account password never sits on the FPP box or in its backups. The hash still lets FPP control your devices on the local network, so treat backups as you would any device credential.
+- Newer Tapo firmware only allows local control after you turn on **Third-Party Compatibility** in the Tapo app (Me → Third-Party Services).
+- For a power strip, set the Plug ID to the outlet number (1, 2, 3...). Plug ID 0 switches the whole strip.
+- Devices on old firmware that predates KLAP are not supported; update their firmware in the Tapo app.
+
+#### Kasa devices on KLAP
+
+Some Kasa plugs and bulbs (for example HS100 hardware 4.1 or KP125M) closed the old TCP 9999 port in a firmware update and now take their usual commands over KLAP. Add them as **TPLink Switch/Plug** or **TPLink Light** as usual: when port 9999 refuses the connection, the plugin switches that device to KLAP by itself and logs it. These devices log in with the account entered under **Kasa/Tapo Account**, or with the Kasa factory default if they still accept it.
+
+### Discovery
+
+**Smart Home - TP-Link Discovery → Run Discovery** finds Kasa and Tapo devices and adds them to the config with one click.
+
+- It broadcasts both of TP-Link's discovery probes: the old Kasa one (UDP 9999) and the TDP one Tapo and newer Kasa devices answer (UDP 20002/20004).
+- **Scan addresses one by one** also sends those probes to every address on this FPP's own networks, plus any range you type (`192.168.20.0/24`, `10.0.0.20-80`, single addresses). Use it when devices are missing. Mesh Wi-Fi and some access points drop broadcasts, and a router never passes a broadcast to another subnet or VLAN, but a probe sent to one address still gets through. A scan covers at most 4096 addresses.
+- Tapo devices, and Kasa devices on KLAP, don't give their name in the discovery reply. Discovery logs in to each one with the **Kasa/Tapo Account** (or the factory default account) and reads its name, and for a power strip its outlets and their names. A strip gets an **Add N outlets** button, one entry per outlet. If the login fails, the Name column says why: wrong account, or a device still on the factory account.
+- Added entries keep the device's **MAC address** and name. When the router later gives a device a new IP, discovery matches it by MAC, shows **Moved from …**, and **Update IP** fixes every entry for it. Entries added before this version can pick up their MAC with **Remember MAC addresses**.
+- Configured devices that didn't answer are listed under **Not found**.
+
+The TP-Link page has a Name column for labelling entries. The MAC is kept on the entry but not shown.
+
+## WiZ
+
+### Finding devices
+
+**Smart Home - WiZ Discovery → Run Discovery** finds WiZ devices and adds them with one click.
 
 - It broadcasts the WiZ app's own discovery message and `getSystemConfig` on UDP 38899 on every network interface. Each device answers with its MAC address and module name, which tells a colour bulb from a white-only bulb or a plug.
 - **Scan addresses one by one** also sends those messages to every address on this FPP's own networks, plus any range you type (`192.168.20.0/24`, `10.0.0.20-80`, single addresses). Use it when devices are missing. Mesh Wi-Fi and some access points drop broadcasts, and a router never passes a broadcast to another subnet or VLAN, but a message sent to one address still gets through. A scan covers at most 4096 addresses.
@@ -20,11 +88,11 @@ Built for FPP 10. The design follows [fpp-plugin-tplink](https://github.com/comp
 - Each device's **MAC address** is saved with it. If the router gives a device a new IP, discovery shows **Moved from …**, and **Update IP** fixes it. Entries added by hand can pick up their MAC with **Remember MAC addresses**.
 - Configured devices that didn't answer are listed under **Not found**.
 
-## Following a device to a new IP
+### Following a device to a new IP
 
 When FPP starts, and whenever a device stops answering, the plugin looks for each device's saved MAC on the network. If it finds the MAC at a new address, it switches to that address, logs the move, and saves the new IP to the config. It looks at most once every 30 seconds. A DHCP lease change therefore doesn't break a show, and no DHCP reservation is needed (though one is still a good idea).
 
-## Device types and channels
+### Device types and channels
 
 | Type | Channels | What it does |
 |---|---|---|
@@ -42,7 +110,7 @@ How the plugin sends to devices:
 - Lights get their current state again every 30 seconds while nothing changes, so a bulb that lost power comes back showing the sequence.
 - When a playlist starts, its first frame is always sent. Before any playlist has run, FPP's idle frames are not sent, so starting FPP doesn't switch your lights off.
 
-## Setting up in xLights
+### Setting up in xLights
 
 FPP plays the channels from the sequence, so each device needs a model in xLights at a fixed channel. Then the plugin's **Start Chan** must match that model's absolute start channel.
 
@@ -62,7 +130,7 @@ FPP plays the channels from the sequence, so each device needs a model in xLight
 
 **Testing live from xLights:** in FPP, turn on **Input/Output Setup → Channel Inputs**. FPP ignores incoming DDP until that is on. Then xLights' output (Output to Lights, Test tab, or playing a sequence) drives the devices through FPP. Because **Keep Channel Numbers** is ticked, the channels arrive at the same numbers the .fseq uses. When xLights stops sending, FPP's input times out and the devices go off.
 
-## Commands
+### Commands
 
 Targets are IPs or configured names (names are case-insensitive), comma separated. For example, `Porch, Tree, 192.168.1.40`. Using names keeps playlists working if an IP changes.
 
@@ -78,11 +146,17 @@ A command sends to all of its targets at once, so ten bulbs take about as long a
 
 `GET /api/plugin-apis/WiZ` lists the configured devices, with their current IP and send counts.
 
-## If devices don't answer
+### If devices don't answer
 
 - Local control must be allowed in the WiZ app's settings.
 - FPP and the devices must be able to reach each other on UDP 38899. If they are on different VLANs, allow that port, and use the address scan to find them.
 
 ## Tests
 
-`tests/run_tests.sh` builds the core (`src/core`, which doesn't depend on FPP) and runs its tests. It then runs the PHP discovery tests against `tests/fake_wiz.py`, which plays a WiZ bulb on 127.0.0.1 and a plug on 127.0.0.2. You need a C++17 compiler, jsoncpp, python3 and php-cli. The official FPP Docker image (`falconchristmas/fpp`) has all of them.
+The device code in `src/core` (TP-Link) and `src/wiz` (WiZ) builds without FPP and is tested against fake devices on 127.0.0.x.
+
+- `tests/run_tapo_tests.sh` tests the Tapo/KLAP client against `tests/fake_tapo.py`, whose KLAP side is python-kasa's own code (`pip install python-kasa` first). It also runs the PHP account and discovery tests.
+- `tests/wiz/run_tests.sh` tests the WiZ protocol, senders and discovery against `tests/wiz/fake_wiz.py`, which plays a bulb on 127.0.0.1 and a plug on 127.0.0.2.
+- `tests/run_all.sh` runs both.
+
+You need a C++17 compiler, OpenSSL and jsoncpp headers, python3 and php-cli. The official FPP Docker image (`falconchristmas/fpp`) has all of them apart from python-kasa.

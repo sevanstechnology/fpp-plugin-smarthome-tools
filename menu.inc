@@ -5,31 +5,18 @@
 # type - status/content/output/help (main menu area)
 # page - PHP file to display for this menu item
 # wrap - 0/1 to hide or display the FPP header, menu, and footer on this page.
-#        This does not apply for pages which begin with http:// or https://
-
-# Comment out sub arrays to not display an item under a menu or add your own
-# entries to display additional menu items such as the 3 items under the
-# help menu in this example template.
 
 $menuEntries = Array(
-	Array(
-		'text' => 'WiZ - Configuration',
-		'type' => 'output',
-		'page' => 'plugin_setup.php',
-		'wrap' => 1
-	),
-	Array(
-		'text' => 'WiZ - About',
-		'type' => 'help',
-		'page' => 'about.php',
-		'wrap' => 1
-	)
+	Array('text' => 'Smart Home - TP-Link/Kasa/Tapo', 'type' => 'output', 'page' => 'tplink_setup.php', 'wrap' => 1),
+	Array('text' => 'Smart Home - WiZ', 'type' => 'output', 'page' => 'wiz_setup.php', 'wrap' => 1),
+	Array('text' => 'Smart Home - TP-Link Discovery', 'type' => 'help', 'page' => 'tplink_about.php', 'wrap' => 1),
+	Array('text' => 'Smart Home - WiZ Discovery', 'type' => 'help', 'page' => 'wiz_about.php', 'wrap' => 1),
 );
 
 ##############################################################################
 # Display the menu entries for this plugin.
 #
-# It is expected that two variables are alread set:
+# It is expected that two variables are already set:
 # $plugin - contains the name of the current plugin directory/repoName
 # $menu - contains the name of the menu section/type
 foreach ($menuEntries as $entry)

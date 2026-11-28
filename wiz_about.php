@@ -1,11 +1,11 @@
   <div style="margin:0 auto;"> <br />
     <fieldset style="padding: 10px; border: 2px solid #000;">
-      <legend>WiZ Plugin Info</legend>
+      <legend>WiZ</legend>
       <div style="overflow: hidden; padding: 10px;">
         <p>Controls WiZ bulbs, strips and plugs on the local network (UDP port 38899), from sequences and from FPP commands. No cloud.</p>
-        <p>The design follows <a href='https://github.com/computergeek1507/fpp-plugin-tplink' target='_blank'>fpp-plugin-tplink</a> by Scott Hanson (computergeek1507).</p>
-        <a href='https://github.com/sevanstechnology/fpp-plugin-wiz' target='_blank'>Git Repository</a><br>
-        <a href='https://github.com/sevanstechnology/fpp-plugin-wiz/issues' target='_blank'>Bug Reporter</a><br>
+        <p>Part of Smart Home Tools; the design follows <a href='https://github.com/computergeek1507/fpp-plugin-tplink' target='_blank'>fpp-plugin-tplink</a> by Scott Hanson (computergeek1507).</p>
+        <a href='https://github.com/sevanstechnology/fpp-plugin-smarthome-tools' target='_blank'>Git Repository</a><br>
+        <a href='https://github.com/sevanstechnology/fpp-plugin-smarthome-tools/issues' target='_blank'>Bug Reporter</a><br>
       </div>
     </fieldset>
     <br />
@@ -38,7 +38,7 @@ function WizRunDiscovery() {
     $('#wizDiscoverButton').prop('disabled', true);
     $('#wizDiscoverStatus').text(sweep || range != '' ? 'Searching and scanning addresses...' : 'Searching...');
     $.ajax({
-        url: 'plugin.php?plugin=fpp-plugin-wiz&page=discover_results.php&nopage=1',
+        url: 'plugin.php?plugin=fpp-plugin-smarthome-tools&page=wiz_discover_results.php&nopage=1',
         data: { sweep: sweep ? 1 : 0, range: range },
         cache: false,
         timeout: 60000
@@ -54,7 +54,7 @@ function WizRunDiscovery() {
 
 function WizIdentify(button) {
     $(button).prop('disabled', true).val('Blinking...');
-    $.post('plugin.php?plugin=fpp-plugin-wiz&page=identify.php&nopage=1', { ip: $(button).attr('data-ip') })
+    $.post('plugin.php?plugin=fpp-plugin-smarthome-tools&page=wiz_identify.php&nopage=1', { ip: $(button).attr('data-ip') })
         .done(function () { $(button).val('Identify'); })
         .fail(function () { $(button).val('No answer'); })
         .always(function () { $(button).prop('disabled', false); });

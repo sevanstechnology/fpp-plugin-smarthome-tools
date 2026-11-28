@@ -32,7 +32,8 @@
 *.app
 .vscode/settings.json
 
-# Unit test binary
-tests/wiz_tests
+# Unit test binaries
+tests/tplink_tests
 tests/*.dSYM/
-
+tests/tapo_tests
+tests/wiz/wiz_tests

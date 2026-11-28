@@ -17,7 +17,7 @@ $wizConfig = wizReadConfig();
 <fieldset>
 <legend>FPP WiZ Config</legend>
 
-<p>Find devices and add them from <b>WiZ - About &rarr; Run Discovery</b>, or add them here by IP.</p>
+<p>Find devices and add them from <b>Smart Home - WiZ Discovery &rarr; Run Discovery</b>, or add them here by IP.</p>
 
 <script>
 var wizConfig = <? echo json_encode($wizConfig, JSON_PRETTY_PRINT); ?>;
