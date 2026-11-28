@@ -42,6 +42,26 @@ How the plugin sends to devices:
 - Lights get their current state again every 30 seconds while nothing changes, so a bulb that lost power comes back showing the sequence.
 - When a playlist starts, its first frame is always sent. Before any playlist has run, FPP's idle frames are not sent, so starting FPP doesn't switch your lights off.
 
+## Setting up in xLights
+
+FPP plays the channels from the sequence, so each device needs a model in xLights at a fixed channel. Then the plugin's **Start Chan** must match that model's absolute start channel.
+
+1. **Controllers tab:** add an Ethernet controller at the **end** of the list. Adding it in the middle shifts the channel numbers of every controller after it.
+   - IP: the FPP that plays your show
+   - Protocol: **DDP**, with **Keep Channel Numbers** ticked
+   - Channels: 3 for each RGB light, 1 for each white light or plug
+   - Leave it active
+
+   Note the start channel xLights gives it.
+2. **Layout tab:** add one model per device on that controller.
+   - RGB light: a *Single Line* with 1 node, string type *RGB Nodes*.
+   - White light or plug: a *Single Line* with 1 node, string type *Single Color White*.
+   - Start each model at `>ControllerName:1`, `>ControllerName:4`, and so on.
+3. **FPP, WiZ - Configuration:** set each device's **Start Chan** to its model's absolute start channel. That's the number xLights shows in the model's properties, for example `10661`.
+4. Render, then upload the .fseq to FPP as usual.
+
+**Testing live from xLights:** in FPP, turn on **Input/Output Setup → Channel Inputs**. FPP ignores incoming DDP until that is on. Then xLights' output (Output to Lights, Test tab, or playing a sequence) drives the devices through FPP. Because **Keep Channel Numbers** is ticked, the channels arrive at the same numbers the .fseq uses. When xLights stops sending, FPP's input times out and the devices go off.
+
 ## Commands
 
 Targets are IPs or configured names (names are case-insensitive), comma separated. For example, `Porch, Tree, 192.168.1.40`. Using names keeps playlists working if an IP changes.
