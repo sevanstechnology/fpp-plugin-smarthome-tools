@@ -37,3 +37,4 @@ tests/tplink_tests
 tests/*.dSYM/
 tests/tapo_tests
 tests/wiz/wiz_tests
+tests/sh/sh_tests

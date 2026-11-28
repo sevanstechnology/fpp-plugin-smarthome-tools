@@ -1,8 +1,8 @@
-#include "WizSender.h"
+#include "Sender.h"
 
 #include <algorithm>
 
-namespace wiz {
+namespace sh {
 
 using Clock = std::chrono::steady_clock;
 using std::chrono::milliseconds;
@@ -184,4 +184,4 @@ void Sender::run() {
     }
 }
 
-}  // namespace wiz
+}  // namespace sh
