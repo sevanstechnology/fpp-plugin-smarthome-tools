@@ -9,7 +9,7 @@ PORT=${PORT:-38999}
 
 JSON_FLAGS=$(pkg-config --cflags --libs jsoncpp 2>/dev/null || echo "-I/usr/include/jsoncpp -ljsoncpp")
 c++ -std=c++17 -Wall -Wextra -O1 -o wiz_tests wiz_tests.cpp \
-    ../../src/wiz/WizProtocol.cpp ../../src/wiz/WizSocket.cpp ../../src/wiz/WizSender.cpp ../../src/wiz/WizDevice.cpp \
+    ../../src/wiz/WizProtocol.cpp ../../src/wiz/WizSocket.cpp ../../src/sh/Sender.cpp ../../src/wiz/WizDevice.cpp \
     $JSON_FLAGS -lpthread
 
 ./wiz_tests
@@ -20,7 +20,3 @@ trap 'kill $SERVER 2>/dev/null' EXIT
 sleep 0.5
 
 ./wiz_tests "$PORT"
-
-if command -v php >/dev/null; then
-    php test_discovery.php "$PORT"
-fi

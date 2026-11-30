@@ -79,28 +79,6 @@ char const* className(DeviceClass c) {
     return "Unknown";
 }
 
-State State::rgb(uint8_t r, uint8_t g, uint8_t b) {
-    if (r == 0 && g == 0 && b == 0) {
-        return off();
-    }
-    State s;
-    s.kind = Kind::RGB;
-    s.a = r;
-    s.b = g;
-    s.c = b;
-    return s;
-}
-
-State State::white(uint8_t level) {
-    if (level == 0) {
-        return off();
-    }
-    State s;
-    s.kind = Kind::White;
-    s.a = level;
-    return s;
-}
-
 int dimmingFor(uint8_t level) {
     if (level == 0) {
         return 0;
