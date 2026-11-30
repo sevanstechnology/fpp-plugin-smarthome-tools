@@ -8,7 +8,7 @@ Add this Plugin URL to FPP (Content Setup → Plugin Manager):
 https://raw.githubusercontent.com/sevanstechnology/fpp-plugin-smarthome-tools/main/pluginInfo.json
 ```
 
-Built for FPP 10. The TP-Link, Kasa, Tapo, Govee and Tasmota support comes from [fpp-plugin-tplink](https://github.com/computergeek1507/fpp-plugin-tplink) by Scott Hanson (computergeek1507), including its improved discovery. The WiZ support follows the same design.
+Built for FPP 10 by Sevans Technology.
 
 ## Menus
 

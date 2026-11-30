@@ -4,12 +4,8 @@
       <div style="overflow: hidden; padding: 10px;">
     <div>
       <div id='credits'>
-        <b>The TP-Link part of Smart Home Tools comes from fpp-plugin-tplink, developed by:</b><br />
+        <b>Smart Home Tools by Sevans Technology</b><br />
 		<br />
-        Scott Hanson (computergeek1507)<br />
-		<br />
-        <a href='https://github.com/computergeek1507/fpp-plugin-tplink'>fpp-plugin-tplink</a><br>
-        <br />
         <a href='https://github.com/sevanstechnology/fpp-plugin-smarthome-tools'>Smart Home Tools repository</a><br>
         <a href='https://github.com/sevanstechnology/fpp-plugin-smarthome-tools/issues'>Bug Reporter</a><br>
 		<br />

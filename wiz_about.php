@@ -3,7 +3,7 @@
       <legend>WiZ</legend>
       <div style="overflow: hidden; padding: 10px;">
         <p>Controls WiZ bulbs, strips and plugs on the local network (UDP port 38899), from sequences and from FPP commands. No cloud.</p>
-        <p>Part of Smart Home Tools; the design follows <a href='https://github.com/computergeek1507/fpp-plugin-tplink' target='_blank'>fpp-plugin-tplink</a> by Scott Hanson (computergeek1507).</p>
+        <p>Part of Smart Home Tools by Sevans Technology.</p>
         <a href='https://github.com/sevanstechnology/fpp-plugin-smarthome-tools' target='_blank'>Git Repository</a><br>
         <a href='https://github.com/sevanstechnology/fpp-plugin-smarthome-tools/issues' target='_blank'>Bug Reporter</a><br>
       </div>

@@ -1,7 +1,7 @@
 {
 	"repoName": "fpp-plugin-smarthome-tools",
 	"name": "Smart Home Tools for FPP",
-	"author": "Sevnas Technology (sevanstechnology), building on fpp-plugin-tplink by Scott Hanson (computergeek1507)",
+	"author": "Sevans Technology",
 	"description": "Drives TP-Link Kasa and Tapo plugs, strips and bulbs, WiZ bulbs and plugs, Govee lights and Tasmota devices from sequences and FPP commands on the local network, with discovery that finds devices across subnets and follows them when their IP changes.",
 	"homeURL": "https://github.com/sevanstechnology/fpp-plugin-smarthome-tools",
 	"srcURL": "https://github.com/sevanstechnology/fpp-plugin-smarthome-tools.git",
