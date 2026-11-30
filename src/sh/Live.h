@@ -45,6 +45,7 @@ public:
     bool white(int kelvin, int percent);
     bool scene(int id, int percent, int speed);
     bool level(int percent);
+    Json::Value presets();
     Status query();
 
     DeviceRecord record() const;

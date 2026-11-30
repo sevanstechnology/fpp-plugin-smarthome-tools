@@ -4,6 +4,7 @@
 #include "../../src/sh/JsonUtil.h"
 #include "../../src/sh/Net.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <thread>
@@ -252,6 +253,113 @@ static void hue() {
     CHECK(std::chrono::steady_clock::now() - t0 >= 380ms);
 }
 
+static void wled() {
+    std::puts("WLED: mDNS + address discovery, JSON control, presets, DDP frames");
+    sh::WledDriver::Ports ports;
+    ports.http = 18091;
+    ports.ddp = 14048;
+    ports.mdns = 15353;
+    ports.mdnsGroup = "";
+    ports.avahi = false;
+    sh::WledDriver drv(ports);
+    // 127.0.0.7 is in the scan; 127.0.0.8 only answers mDNS; 127.0.0.10 is an FPP.
+    sh::DiscoverContext c = ctx({ "127.0.0.7", "127.0.0.2", "127.0.0.10" });
+    c.broadcastTargets = { "127.0.0.8" };
+    auto f = drv.discover(c);
+    CHECK(f.size() == 2);
+    std::sort(f.begin(), f.end(), [](Found const& a, Found const& b) { return a.ip < b.ip; });
+    if (f.size() != 2) return;
+    CHECK(f[0].ip == "127.0.0.7" && f[0].name == "Porch Arch" && f[0].kind == Kind::Pixels && f[0].pixelCount == 150);
+    CHECK(f[0].mac == "A4:CF:12:00:11:22" && f[0].model == "WLED 0.15.0 (esp32)" && f[0].note.empty());
+    CHECK(f[1].ip == "127.0.0.8" && f[1].pixelCount == 256 && f[1].extra["rgbw"].asBool());
+    CHECK(f[1].note.find("2D matrix 16x16") != std::string::npos);
+
+    // Home / commands: JSON API, no frames.
+    sh::DeviceRecord r = record(f[0]);
+    r.extra["httpPort"] = 18091;
+    r.extra["ddpPort"] = 14048;
+    auto ep = drv.open(r);
+    CHECK(!ep->streams());
+    std::atomic<bool> stop{ false };
+    fakeLog("wled");
+    CHECK(ep->apply(State::rgb(128, 0, 64), stop));
+    CHECK(ep->apply(State::off(), stop));
+    CHECK(ep->level(50));
+    CHECK(ep->scene(3, 100, 100));
+    CHECK(!ep->scene(0, 100, 100));
+    Json::Value log = fakeLog("wled");
+    CHECK(log.size() == 4);
+    if (log.size() == 4) {
+        Json::Value const& b = log[0]["body"];
+        CHECK(b["on"].asBool() && b["bri"].asInt() == 128 && b["seg"]["fx"].asInt() == 0);
+        CHECK(b["seg"]["col"][0][0].asInt() == 255 && b["seg"]["col"][0][1].asInt() == 0 && b["seg"]["col"][0][2].asInt() == 127);
+        CHECK(!log[1]["body"]["on"].asBool());
+        CHECK(log[2]["body"]["bri"].asInt() == 127);
+        CHECK(log[3]["body"]["ps"].asInt() == 3 && log[3]["body"]["on"].asBool());
+    }
+    sh::Status st = ep->query();
+    CHECK(st.online && st.on == 1 && st.detail == "preset 3" && st.mac == "A4:CF:12:00:11:22");
+    Json::Value ps = ep->presets();
+    CHECK(ps.isArray() && ps.size() == 3);
+    if (ps.size() == 3) {
+        CHECK(ps[0]["id"].asInt() == 1 && ps[0]["name"].asString() == "Warm White");
+        CHECK(ps[2]["id"].asInt() == 12 && ps[2]["name"].asString() == "Preset 12");
+    }
+    // RGBW white uses the white channel.
+    sh::DeviceRecord rw = record(f[1]);
+    rw.extra["httpPort"] = 18091;
+    CHECK(drv.open(rw)->white(2700, 100));
+    log = fakeLog("wled");
+    CHECK(log.size() == 1 && log[0]["body"]["seg"]["col"][0].size() == 4 && log[0]["body"]["seg"]["col"][0][3].asInt() == 255);
+
+    // In shows: DDP per pixel. 150 pixels = 450 bytes, one packet with push.
+    r.owner = sh::Owner::Sequence;
+    auto show = drv.open(r);
+    CHECK(show->streams());
+    std::vector<uint8_t> frame(450, 0);
+    fakeLog("wled_ddp");
+    show->frame(frame.data(), frame.size());  // idling black: not sent
+    std::this_thread::sleep_for(700ms);
+    CHECK(fakeLog("wled_ddp").size() == 0);
+    frame[0] = 200;
+    frame[2] = 9;
+    show->frame(frame.data(), frame.size());
+    std::this_thread::sleep_for(300ms);
+    Json::Value ddp = fakeLog("wled_ddp");
+    CHECK(ddp.size() == 1);
+    if (ddp.size() == 1) {
+        CHECK(ddp[0]["push"].asBool() && ddp[0]["type"].asInt() == 0x0B && ddp[0]["offset"].asInt() == 0 &&
+              ddp[0]["len"].asInt() == 450 && ddp[0]["first"][0].asInt() == 200 && ddp[0]["first"][2].asInt() == 9);
+    }
+    // Held while lit: a frame a second.
+    std::this_thread::sleep_for(1300ms);
+    CHECK(fakeLog("wled_ddp").size() >= 1);
+    // Black and still: lets go within about 5 s.
+    std::fill(frame.begin(), frame.end(), 0);
+    show->frame(frame.data(), frame.size());
+    std::this_thread::sleep_for(5700ms);
+    fakeLog("wled_ddp");
+    std::this_thread::sleep_for(1500ms);
+    CHECK(fakeLog("wled_ddp").size() == 0);
+    show.reset();
+
+    // One colour for the whole strip (kind light-rgb): 3 channels become 150 pixels.
+    r.kind = Kind::LightRGB;
+    r.pixelCount = 600;  // 1800 bytes: packets of 1440 and 360, push on the last
+    auto one = drv.open(r);
+    CHECK(one->streams());
+    uint8_t const rgb[3] = { 1, 2, 3 };
+    fakeLog("wled_ddp");
+    one->frame(rgb, 3);
+    std::this_thread::sleep_for(300ms);
+    ddp = fakeLog("wled_ddp");
+    CHECK(ddp.size() == 2);
+    if (ddp.size() == 2) {
+        CHECK(!ddp[0]["push"].asBool() && ddp[0]["len"].asInt() == 1440 && ddp[1]["offset"].asInt() == 1440);
+        CHECK(ddp[1]["push"].asBool() && ddp[1]["len"].asInt() == 360 && ddp[1]["first"][2].asInt() == 3);
+    }
+}
+
 int main() {
     govee();
     lifx();
@@ -260,6 +368,7 @@ int main() {
     tasmota();
     yeelight();
     hue();
+    wled();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

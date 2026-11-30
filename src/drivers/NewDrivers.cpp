@@ -10,6 +10,7 @@ void addNewDrivers(std::map<std::string, std::unique_ptr<Driver>>& drivers) {
     drivers["tasmota"] = std::make_unique<TasmotaDriver>();
     drivers["yeelight"] = std::make_unique<YeelightDriver>();
     drivers["hue"] = std::make_unique<HueDriver>();
+    drivers["wled"] = std::make_unique<WledDriver>();
 }
 
 }  // namespace sh

@@ -34,7 +34,7 @@ sleep 1
 # The v2 brand drivers against their fakes.
 c++ -std=gnu++23 -O1 -w -o drivers_tests drivers_tests.cpp \
     $S/sh/Device.cpp $S/sh/Net.cpp $S/drivers/GoveeDriver.cpp $S/drivers/LifxDriver.cpp $S/drivers/TwinklyDriver.cpp \
-    $S/drivers/HttpDrivers.cpp $S/drivers/YeelightDriver.cpp $S/drivers/HueDriver.cpp $S/core/Klap.cpp \
+    $S/drivers/HttpDrivers.cpp $S/drivers/YeelightDriver.cpp $S/drivers/HueDriver.cpp $S/drivers/WledDriver.cpp $S/core/Klap.cpp \
     -I/usr/include/jsoncpp -ljsoncpp -lcrypto -lpthread
 "$PYTHON" ../fakes/fake_brands.py &
 P4=$!

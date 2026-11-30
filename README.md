@@ -1,6 +1,6 @@
 # fpp-plugin-smarthome-tools
 
-Smart home devices for FPP: one plugin for **TP-Link Kasa and Tapo** plugs, power strips and bulbs, **WiZ** bulbs, strips and plugs, **Govee** lights and **Tasmota** devices. It drives them from sequences and from FPP commands, directly over the local network. It doesn't use any cloud service or Python.
+Smart home devices for FPP: one plugin for **TP-Link Kasa and Tapo** plugs, power strips and bulbs, **WiZ** bulbs, strips and plugs, **Govee** lights and **Tasmota** devices, and in version 2 also LIFX, Twinkly, Shelly, Yeelight, Philips Hue and **WLED**. It drives them from sequences and from FPP commands, directly over the local network. It doesn't use any cloud service or Python.
 
 Add this Plugin URL to FPP (Content Setup → Plugin Manager):
 
@@ -10,7 +10,38 @@ https://raw.githubusercontent.com/sevanstechnology/fpp-plugin-smarthome-tools/ma
 
 Built for FPP 10. The TP-Link, Kasa, Tapo, Govee and Tasmota support comes from [fpp-plugin-tplink](https://github.com/computergeek1507/fpp-plugin-tplink) by Scott Hanson (computergeek1507), including its improved discovery. The WiZ support follows the same design.
 
-## Menus
+## Version 2 (branch `v2`)
+
+Version 2 has one page, **Input/Output Setup → Smart Home Tools**, with **Devices**, **Discover**, **Groups**, **xLights** and **Settings** tabs, and one device list (`plugin.smarthome.json`) for every brand:
+
+| Brand | Found by | Controlled by |
+|---|---|---|
+| TP-Link Kasa / Tapo | UDP 9999 and 20002 (TDP) | Kasa legacy, KLAP |
+| WiZ | UDP 38899 | UDP 38899 |
+| Govee | LAN API scan (multicast 4001) | UDP 4003 (turn on "LAN Control" in the Govee app) |
+| LIFX | UDP 56700 | UDP 56700 |
+| Twinkly | UDP 5555 | HTTP, real-time frames on UDP 7777 |
+| Shelly (Gen1, Gen2+) | HTTP, address by address | HTTP |
+| Tasmota | HTTP, address by address | HTTP |
+| Yeelight | SSDP 1982 | TCP 55443 (about one command a second) |
+| Philips Hue | SSDP / HTTP; pair once with the bridge's link button | bridge REST API |
+| **WLED** | mDNS `_wled._tcp`, FPP's avahi cache, HTTP `/json/info` address by address | JSON API; shows over DDP (UDP 4048) |
+
+Devices on another subnet or VLAN than the FPP need their range under **Also scan** (for example `10.10.13.0/24`).
+
+### WLED
+
+- Each WLED is added as **pixels**: every LED gets 3 channels, and the xLights export has a model with that many nodes. In its menu you can instead drive it as **one colour light** (3 channels for the whole strip).
+- In shows, frames go out over DDP. WLED treats DDP as a live feed, so when the show goes dark and still for 5 s the plugin stops sending, and the WLED goes back to its own preset or effect.
+- From the Devices tab or commands it uses WLED's JSON API: on/off, brightness, colour, white, and its saved **presets** (the card lists them; the FPP command is `SmartHome WLED Preset`).
+- If a WLED is already one of this FPP's channel outputs (Input/Output Setup → Channel Outputs), Discover says so. Leave such a WLED on **Home / commands**, or remove the FPP output, so a show doesn't drive it twice.
+- FPP itself answers WLED's `/json/info`; discovery leaves it out.
+
+### How FPP reads the devices' channels
+
+FPP only reads, from a sequence, the channels its outputs ask for. So the plugin keeps one entry of type `fpp-plugin-smarthome-tools` in **Channel Outputs → Other** (`co-other.json`) covering the channels of the devices in shows. When that block changes, FPP asks for a restart; the xLights tab says whether FPP reads the block yet. Don't delete that entry; the plugin puts it back.
+
+## Menus (version 1)
 
 | Menu | Page |
 |---|---|

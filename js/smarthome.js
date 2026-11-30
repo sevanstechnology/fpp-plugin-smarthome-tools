@@ -143,7 +143,7 @@
         h += '</div></div>';
         h += '<div class="sht-row">';
         h += '<label class="sht-switch" title="On / off"><input type="checkbox" data-act="power"' + (st.on === 1 ? ' checked' : '') + '><span></span></label>';
-        if (isLight && d.kind !== 'pixels') {
+        if (isLight && (d.kind !== 'pixels' || d.brand === 'wled')) {
             h += '<input type="range" min="1" max="100" value="' + (st.level > 0 ? st.level : 100) + '" data-act="level" class="grow" title="Brightness">';
         } else {
             h += '<span class="grow sht-sub">' + esc(kindLabel(d.kind)) + (d.outlet > 0 && d.brand !== 'hue' ? ' ' + d.outlet : '') + '</span>';
@@ -152,6 +152,9 @@
             h += '<input type="color" value="#ffffff" data-act="color" title="Colour">';
         }
         h += '</div>';
+        if (d.brand === 'wled') {
+            h += '<div class="sht-row"><select data-act="preset" class="grow" title="WLED preset">' + presetOptions(d.id) + '</select></div>';
+        }
         h += '<div class="sht-row">';
         h += '<span class="sht-pill ' + (d.owner === 'sequence' ? 'show' : '') + '">' + (d.owner === 'sequence' ? 'In shows' : 'Home / commands') + '</span>';
         if (d.group) { h += '<span class="sht-pill gold">' + esc(d.group) + '</span>'; }
@@ -167,6 +170,27 @@
         return h;
     }
 
+    // WLED presets, read from each controller once per page load.
+    var presets = {};
+    function presetOptions(id) {
+        var list = presets[id];
+        var h = '<option value="">' + (list === undefined ? 'Loading presets…' : (list && list.length ? 'Start a preset…' : 'No presets saved')) + '</option>';
+        (list || []).forEach(function (p) { h += '<option value="' + p.id + '">' + p.id + ' · ' + esc(p.name) + '</option>'; });
+        return h;
+    }
+    function loadPresets() {
+        state.devices.forEach(function (d) {
+            if (d.brand !== 'wled' || (d.id in presets)) { return; }
+            presets[d.id] = undefined;
+            api('/device/' + encodeURIComponent(d.id) + '/presets').then(function (r) {
+                presets[d.id] = r.presets || null;
+            }).catch(function () { presets[d.id] = null; }).then(function () {
+                var sel = root.querySelector('.sht-card[data-id="' + d.id.replace(/"/g, '\\"') + '"] select[data-act=preset]');
+                if (sel) { sel.innerHTML = presetOptions(d.id); }
+            });
+        });
+    }
+
     function renderDevices() {
         var list = filtered();
         var grid = $('shtDeviceGrid');
@@ -180,6 +204,7 @@
             return;
         }
         grid.innerHTML = list.map(deviceCard).join('');
+        loadPresets();
     }
 
     function deviceById(id) {
@@ -208,6 +233,9 @@
         } else if (act === 'color') {
             var v = t.value;
             control([id], { action: 'color', r: parseInt(v.substr(1, 2), 16), g: parseInt(v.substr(3, 2), 16), b: parseInt(v.substr(5, 2), 16), level: 100 }, true);
+        } else if (act === 'preset') {
+            if (t.value) { control([id], { action: 'preset', preset: parseInt(t.value, 10) }); }
+            t.value = '';
         } else if (act === 'level') {
             clearTimeout(levelTimer);
             var val = parseInt(t.value, 10);
@@ -272,6 +300,11 @@
             h += '<div class="sht-field"><label>Kind</label><select id="shtEdKind">' + ['light-rgb', 'light-white', 'plug'].map(function (k) {
                 return '<option value="' + k + '"' + (d.kind === k ? ' selected' : '') + '>' + kindLabel(k) + '</option>';
             }).join('') + '</select></div>';
+        }
+        if (d.brand === 'wled') {
+            h += '<div class="sht-field"><label>In shows, drive it as</label><select id="shtEdKind">' +
+                 '<option value="pixels"' + (d.kind === 'pixels' ? ' selected' : '') + '>Pixels: every LED its own channels (' + (d.pixelCount || 0) + ' &times; 3)</option>' +
+                 '<option value="light-rgb"' + (d.kind === 'light-rgb' ? ' selected' : '') + '>One colour light: the whole strip on 3 channels</option></select></div>';
         }
         h += '<div class="sht-row"><button class="sht-btn" id="shtEdIdentify"><i class="fas fa-bolt"></i> Identify</button>' +
              '<button class="sht-btn ghost" id="shtEdRemove" style="color:var(--sht-bad)"><i class="fas fa-trash"></i> Remove</button>' +
@@ -504,6 +537,16 @@
         }
         if (state.overlaps && state.overlaps.length) {
             notes += '<div class="sht-note bad"><b>Overlapping channels</b> on ' + state.overlaps.length + ' devices. Edit them, or remove and add them again.</div>';
+        }
+        var fr = state.fppReads || {};
+        if (fr.wantedCount) {
+            var range = fr.wantedStart + '&ndash;' + (fr.wantedStart + fr.wantedCount - 1);
+            if (fr.activeStart === fr.wantedStart && fr.activeCount === fr.wantedCount) {
+                notes += '<div class="sht-note">FPP reads channels <b>' + range + '</b> from sequences for these devices.</div>';
+            } else {
+                notes += '<div class="sht-note gold"><b>Restart FPPD</b> (Status/Control &rarr; Restart FPPD) so it reads channels ' + range +
+                         ' from sequences. Until then, sequences can't reach devices whose channels are past this FPP's other outputs.</div>';
+            }
         }
         fetch('api/fppd/status').then(function (r) { return r.json(); }).then(function (s) {
             var on = !!s.channelInputsEnabled;

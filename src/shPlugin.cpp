@@ -21,9 +21,12 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <pwd.h>
 #include <set>
+#include <sstream>
 #include <string>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 #include "Plugin.h"
@@ -33,6 +36,7 @@
 #include "log.h"
 #include "settings.h"
 #include "commands/Commands.h"
+#include "channeloutput/ChannelOutput.h"
 #include "fppversion_defines.h"
 
 #include "core/TapoClient.h"
@@ -172,11 +176,63 @@ std::string controlKey(DeviceRecord const& d) {
            std::to_string(d.kelvin) + "|" + std::to_string(d.pixelCount) + "|" + write(e);
 }
 
+// Every IPv4 address FPP's channel outputs send to (DDP, E1.31, ArtNet ...),
+// so discovery can say when a device is already one of FPP's outputs.
+void collectAddresses(Json::Value const& v, std::set<std::string>& out) {
+    if (v.isObject()) {
+        for (auto const& k : v.getMemberNames()) {
+            Json::Value const& c = v[k];
+            if (c.isString() && (k == "address" || k == "ip" || k == "host") && sh::isIPv4(c.asString())) {
+                out.insert(c.asString());
+            } else {
+                collectAddresses(c, out);
+            }
+        }
+    } else if (v.isArray()) {
+        for (auto const& c : v) {
+            collectAddresses(c, out);
+        }
+    }
+}
+
+std::set<std::string> fppOutputAddresses() {
+    std::set<std::string> out;
+    for (char const* f : { "co-universes.json", "co-other.json" }) {
+        std::ifstream in(cfg(f));
+        if (!in) {
+            continue;
+        }
+        std::stringstream ss;
+        ss << in.rdbuf();
+        collectAddresses(parseJson(ss.str()), out);
+    }
+    return out;
+}
+
+// FPP reads from a sequence only the channels its outputs ask for. This
+// output asks for the plugin's block (an entry of type
+// "fpp-plugin-smarthome-tools" in co-other.json, kept by the plugin), so the
+// devices get their channels on an FPP whose real outputs end below them.
+// The data itself reaches the devices through modifySequenceData.
+class SmartHomeOutput : public ChannelOutput {
+public:
+    SmartHomeOutput(unsigned start, unsigned count) : ChannelOutput(start, count) {}
+    std::string GetOutputType() const override { return "Smart Home Tools"; }
+    int SendData(unsigned char*) override { return m_channelCount; }
+    void GetRequiredChannelRanges(const std::function<void(int, int)>& addRange) override {
+        if (m_channelCount > 0) {
+            addRange(m_startChannel, m_startChannel + m_channelCount - 1);
+        }
+    }
+};
+
+constexpr char const* kPluginName = "fpp-plugin-smarthome-tools";
+
 }  // namespace
 
 class SmartHomePlugin : public FPPPlugin {
 public:
-    SmartHomePlugin() : FPPPlugin("fpp-plugin-smarthome-tools") {
+    SmartHomePlugin() : FPPPlugin(kPluginName) {
         LogInfo(VB_PLUGIN, "Initializing Smart Home Tools Plugin\n");
         readCredentials();
         m_drivers["tplink"] = std::make_unique<sh::KasaDriver>(m_credentials);
@@ -241,6 +297,9 @@ public:
             LogInfo(VB_PLUGIN, "Smart Home: created plugin.smarthome.json from %d earlier TP-Link/WiZ entries\n", n);
             m_reg.save(cfg("plugin.smarthome.json"));
         }
+        // Existing installs get their channel output entry; FPP sets up its
+        // outputs after loading plugins, so this start already uses it.
+        syncOutputEntry(false);
     }
 
     void loadSecrets() {
@@ -284,7 +343,104 @@ public:
             LogWarn(VB_PLUGIN, "Smart Home: could not save plugin.smarthome.json\n");
             return false;
         }
+        syncOutputEntry();
         return true;
+    }
+
+    // ---- the channel output that makes FPP read the plugin's channels -------
+
+    ChannelOutput* createChannelOutput(unsigned int startChannel, unsigned int channelCount) override {
+        m_outStart = startChannel + 1;
+        m_outCount = channelCount;
+        LogInfo(VB_PLUGIN, "Smart Home: FPP reads channels %u-%u for the devices\n", m_outStart, m_outStart + channelCount - 1);
+        return new SmartHomeOutput(startChannel, channelCount);
+    }
+
+    // The block the devices in shows use: 1-based start and count (0 = none).
+    void wantedOutput(unsigned& start, unsigned& count) const {
+        start = count = 0;
+        unsigned lo = 0, hi = 0;
+        for (auto const& d : m_reg.devices) {
+            if (d.owner == Owner::Sequence && d.channelStart > 0 && d.channelCount() > 0) {
+                lo = lo == 0 ? d.channelStart : std::min(lo, d.channelStart);
+                hi = std::max(hi, d.channelStart + d.channelCount() - 1);
+            }
+        }
+        if (lo > 0) {
+            start = lo;
+            count = hi - lo + 1;
+        }
+    }
+
+    static Json::Value readOtherOutputs() {
+        std::ifstream in(cfg("co-other.json"));
+        if (!in) {
+            return Json::Value();
+        }
+        std::stringstream ss;
+        ss << in.rdbuf();
+        return parseJson(ss.str());
+    }
+    // This plugin's entry in co-other.json (1-based; 0 = none).
+    static void configuredOutput(Json::Value const& co, unsigned& start, unsigned& count) {
+        start = count = 0;
+        for (auto const& o : co["channelOutputs"]) {
+            if (o.get("type", "").asString() == kPluginName && o.get("enabled", 1).asInt()) {
+                start = o.get("startChannel", 0).asUInt();
+                count = o.get("channelCount", 0).asUInt();
+            }
+        }
+    }
+
+    // Keeps one entry of the plugin's type in co-other.json covering the
+    // devices' channels (none when no device is in shows). FPP picks a change
+    // up when FPPD restarts, so a change raises FPP's "restart needed" flag.
+    void syncOutputEntry(bool flagRestart = true) {
+        unsigned ws, wc;
+        wantedOutput(ws, wc);
+        Json::Value co = readOtherOutputs();
+        unsigned cs, cc;
+        configuredOutput(co, cs, cc);
+        if (cs == ws && cc == wc) {
+            return;
+        }
+        if (!co.isObject()) {
+            co = Json::Value(Json::objectValue);
+        }
+        Json::Value outs(Json::arrayValue);
+        for (auto const& o : co["channelOutputs"]) {
+            if (o.get("type", "").asString() != kPluginName) {
+                outs.append(o);
+            }
+        }
+        if (wc > 0) {
+            Json::Value e;
+            e["type"] = kPluginName;
+            e["enabled"] = 1;
+            e["startChannel"] = ws;
+            e["channelCount"] = wc;
+            e["description"] = "Smart Home Tools devices (kept by the plugin)";
+            outs.append(e);
+        }
+        co["channelOutputs"] = outs;
+        std::string const path = cfg("co-other.json");
+        {
+            std::ofstream out(path, std::ios::trunc);
+            if (!out) {
+                LogWarn(VB_PLUGIN, "Smart Home: could not write %s\n", path.c_str());
+                return;
+            }
+            out << write(co);
+        }
+        if (struct passwd* pw = ::getpwnam("fpp")) {
+            if (::chown(path.c_str(), pw->pw_uid, pw->pw_gid) != 0) {
+                // not fatal: fppd reads it as root either way
+            }
+        }
+        LogInfo(VB_PLUGIN, "Smart Home: channel output set to %u channels from %u; restart FPPD to apply\n", wc, ws);
+        if (flagRestart && (wc != m_outCount || (wc > 0 && ws != m_outStart))) {
+            setSetting("restartFlag", "1", true);
+        }
     }
 
     sh::Driver* driver(std::string const& brand) {
@@ -526,6 +682,21 @@ public:
         c->args.push_back(Command::CommandArg("scene", "string", "Scene").setContentList(scenes).setDefaultValue("Christmas"));
         c->args.push_back(percentArg());
         c->args.push_back(Command::CommandArg("speed", "int", "Speed %").setRange(10, 200).setDefaultValue("100"));
+
+        c = add("SmartHome WLED Preset", "Start a preset saved on WLED controllers", [this](auto const& a) {
+            int const id = argInt(a, 1, 1);
+            std::vector<std::shared_ptr<Live>> wled;
+            for (auto& d : resolve(argStr(a, 0))) {
+                if (d->record().brand == "wled") {
+                    wled.push_back(d);
+                }
+            }
+            return std::to_string(each(wled, [&](Live& d) { return d.scene(id, argInt(a, 2, 100), 100); })) + "/" +
+                   std::to_string(wled.size()) + " WLED set";
+        });
+        c->args.push_back(targetsArg());
+        c->args.push_back(Command::CommandArg("preset", "int", "Preset number").setRange(1, 250).setDefaultValue("1"));
+        c->args.push_back(percentArg());
 
         add("SmartHome All Off", "Turn every smart home device off",
             [this](auto const&) { return std::to_string(each(resolve("all"), [](Live& d) { return d.apply(State::off()); })) + " off"; });
@@ -829,9 +1000,15 @@ public:
             found = job->found;
         }
         v["found"] = Json::Value(Json::arrayValue);
+        std::set<std::string> const outputs = fppOutputAddresses();
         for (auto const& f : found) {
             Json::Value j = foundToJson(f);
             j["match"] = matchJson(f);
+            if (outputs.count(f.ip)) {
+                j["fppOutput"] = true;
+                std::string const n = "Already one of this FPP's channel outputs: leave it on Home / commands so shows don't drive it twice";
+                j["note"] = j.get("note", "").asString().empty() ? n : j["note"].asString() + "; " + n;
+            }
             v["found"].append(j);
         }
         return v;
@@ -930,6 +1107,15 @@ public:
             v["channelBase"] = m_reg.channelBase;
             v["scanRanges"] = m_reg.scanRanges;
             v["endChannel"] = m_reg.endChannel();
+            unsigned ws, wc, cs, cc;
+            wantedOutput(ws, wc);
+            configuredOutput(readOtherOutputs(), cs, cc);
+            v["fppReads"]["wantedStart"] = ws;
+            v["fppReads"]["wantedCount"] = wc;
+            v["fppReads"]["configuredStart"] = cs;
+            v["fppReads"]["configuredCount"] = cc;
+            v["fppReads"]["activeStart"] = m_outStart;
+            v["fppReads"]["activeCount"] = m_outCount;
             v["overlaps"] = Json::Value(Json::arrayValue);
             for (auto const& o : m_reg.overlaps()) {
                 v["overlaps"].append(o);
@@ -988,6 +1174,9 @@ public:
             ok = each(devs, [&](Live& d) { return d.white(b.get("kelvin", 2700).asInt(), b.get("level", 100).asInt()); });
         } else if (action == "identify") {
             ok = each(devs, [&](Live& d) { return identify(d); });
+        } else if (action == "preset") {
+            int const id = b.get("preset", 0).asInt(), p = b.get("level", 100).asInt();
+            ok = each(devs, [&](Live& d) { return d.record().brand == "wled" && d.scene(id, p, 100); });
         } else if (action == "refresh") {
             ok = each(devs, [&](Live& d) { return d.query().online; });
         }
@@ -1053,6 +1242,15 @@ public:
             }
             if (post) {
                 return write(updateDevice(parts[1], b));
+            }
+            if (parts.size() >= 3 && parts[2] == "presets") {
+                auto d = live(parts[1]);
+                if (!d) {
+                    return nf();
+                }
+                Json::Value v;
+                v["presets"] = d->presets();
+                return write(v);
             }
             return nf();
         }
@@ -1246,6 +1444,7 @@ private:
 
     std::mutex m_regMutex;
     sh::Registry m_reg;
+    unsigned m_outStart = 0, m_outCount = 0;  // the channel output FPP created for us (1-based)
 
     std::mutex m_rebuildMutex;
     std::shared_ptr<const std::vector<std::shared_ptr<Live>>> m_live =

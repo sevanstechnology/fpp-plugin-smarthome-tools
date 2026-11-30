@@ -66,6 +66,8 @@ public:
     virtual bool level(int percent) { return white(0, percent); }
     // A built-in scene/effect by number; false when the brand has none.
     virtual bool scene(int id, int percent, int speed) { return false; }
+    // The device's own saved presets as [{id, name}]; null when it has none.
+    virtual Json::Value presets() { return Json::Value(Json::nullValue); }
     // Asks the device how it is.
     virtual Status query() = 0;
     // Pixel devices take whole frames instead of states.

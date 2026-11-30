@@ -8,7 +8,7 @@ OBJECTS_items = src/TPLinkItem.o src/TPLinkLight.o src/TPLinkSwitch.o src/BaseIt
 # WiZ protocol
 OBJECTS_wiz = src/wiz/WizProtocol.o src/wiz/WizSocket.o src/wiz/WizDevice.o
 # Smart Home core and drivers
-OBJECTS_sh = src/sh/Sender.o src/sh/Device.o src/sh/Net.o src/sh/Registry.o src/sh/Live.o 	src/drivers/KasaDriver.o src/drivers/WizDriver.o src/drivers/NewDrivers.o src/drivers/GoveeDriver.o src/drivers/LifxDriver.o src/drivers/TwinklyDriver.o src/drivers/HttpDrivers.o src/drivers/YeelightDriver.o src/drivers/HueDriver.o
+OBJECTS_sh = src/sh/Sender.o src/sh/Device.o src/sh/Net.o src/sh/Registry.o src/sh/Live.o 	src/drivers/KasaDriver.o src/drivers/WizDriver.o src/drivers/NewDrivers.o src/drivers/GoveeDriver.o src/drivers/LifxDriver.o src/drivers/TwinklyDriver.o src/drivers/HttpDrivers.o src/drivers/YeelightDriver.o src/drivers/HueDriver.o src/drivers/WledDriver.o
 
 OBJECTS_smarthome_so = src/shPlugin.o $(OBJECTS_items) $(OBJECTS_wiz) $(OBJECTS_sh)
 LIBS_smarthome_so = -L/opt/fpp/src -lfpp -lcrypto -ljsoncpp

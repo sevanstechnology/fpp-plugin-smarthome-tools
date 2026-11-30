@@ -160,6 +160,14 @@ bool Live::scene(int id, int percent, int speed) {
     return m_endpoint->scene(id, percent, speed);
 }
 
+Json::Value Live::presets() {
+    if (!m_endpoint) {
+        return Json::Value(Json::nullValue);
+    }
+    std::lock_guard<std::mutex> l(m_ioMutex);
+    return m_endpoint->presets();
+}
+
 Status Live::query() {
     if (!m_endpoint) {
         return Status{};

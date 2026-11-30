@@ -13,6 +13,9 @@ Layout (all on loopback):
   Tasmota   127.0.0.5  HTTP 18091 (RGB bulb)
   Yeelight  127.0.0.1  UDP 11982 SSDP, TCP 15443 control
   Hue       127.0.0.6  HTTP 18091 bridge with two lights
+  WLED      127.0.0.7  HTTP 18091, DDP UDP 14048 (found by asking each address)
+  WLED      127.0.0.8  HTTP 18091, mDNS UDP 15353 (found only by mDNS)
+  FPP       127.0.0.10 HTTP 18091 /json/info as brand "FPP" (must not count as WLED)
 """
 import base64
 import sys
@@ -32,7 +35,7 @@ ANY = "0.0.0.0"
 P = {"govee_scan": 4001 if REAL else 14001, "govee_reply": 4002 if REAL else 14002, "govee_ctl": 4003 if REAL else 14003,
      "lifx": 56700 if REAL else 56701, "tw_disc": 5555 if REAL else 15555, "tw_http": 80 if REAL else 18090,
      "tw_rt": 7777 if REAL else 17777, "http": 80 if REAL else 18091, "yl_ssdp": 1982 if REAL else 11982,
-     "yl_tcp": 55443 if REAL else 15443}
+     "yl_tcp": 55443 if REAL else 15443, "ddp": 4048 if REAL else 14048, "mdns": 5353 if REAL else 15353}
 
 
 def ip(test_ip):
@@ -49,7 +52,7 @@ if REAL:
         pass
 
 LOCK = threading.Lock()
-LOG = {k: [] for k in ("govee", "lifx", "twinkly", "twinkly_rt", "shelly1", "shelly2", "tasmota", "yeelight", "hue")}
+LOG = {k: [] for k in ("govee", "lifx", "twinkly", "twinkly_rt", "shelly1", "shelly2", "tasmota", "yeelight", "hue", "wled", "wled_ddp")}
 
 
 def log(brand, item):
@@ -389,6 +392,82 @@ class Hue(Base):
         self.send_json([{"success": {f"/lights/{p[4]}/state/{k}": v}} for k, v in b.items()])
 
 
+# ---- WLED --------------------------------------------------------------------
+WL = {
+    "127.0.0.7": {"name": "Porch Arch", "mac": "a4cf12001122", "count": 150, "rgbw": False, "matrix": None,
+                  "state": {"on": False, "bri": 128, "ps": -1, "seg": [{"id": 0, "col": [[255, 160, 0]], "fx": 9}]}},
+    "127.0.0.8": {"name": "Window Matrix", "mac": "a4cf12003344", "count": 256, "rgbw": True, "matrix": {"w": 16, "h": 16},
+                  "state": {"on": True, "bri": 200, "ps": 3, "seg": [{"id": 0, "col": [[0, 0, 255]], "fx": 0}]}},
+    # FPP answers /json/info as well, as brand "FPP": not a WLED.
+    "127.0.0.10": {"name": "FPP", "mac": "c2f9715ffe27", "count": 1, "rgbw": False, "matrix": None, "brand": "FPP",
+                   "state": {"on": True, "bri": 128, "ps": -1, "seg": []}},
+}
+WL_PRESETS = {"0": {}, "1": {"n": "Warm White", "on": True}, "3": {"n": "Candy Cane", "on": True}, "12": {"on": True}}
+
+
+class Wled(Base):
+    def dev(self):
+        return WL["127.0.0.7" if REAL else self.server.server_address[0]]
+
+    def info(self):
+        d = self.dev()
+        leds = {"count": d["count"], "rgbw": d["rgbw"], "fps": 42}
+        if d["matrix"]:
+            leds["matrix"] = d["matrix"]
+        return {"ver": "0.15.0", "name": d["name"], "brand": d.get("brand", "WLED"), "product": "FOSS", "arch": "esp32",
+                "mac": d["mac"], "leds": leds, "live": False}
+
+    def do_GET(self):
+        p = urlparse(self.path).path
+        if p == "/json/info":
+            self.send_json(self.info())
+        elif p == "/json/state":
+            self.send_json(self.dev()["state"])
+        elif p == "/json/si":
+            self.send_json({"state": self.dev()["state"], "info": self.info()})
+        elif p == "/presets.json":
+            self.send_json(WL_PRESETS)
+        else:
+            self.send_json({}, 404)
+
+    def do_POST(self):
+        p = urlparse(self.path).path
+        if p != "/json/state":
+            return self.send_json({}, 404)
+        b = json.loads(self.body() or b"{}")
+        st = self.dev()["state"]
+        for k in ("on", "bri", "ps"):
+            if k in b:
+                st[k] = b[k]
+        if isinstance(b.get("seg"), dict):
+            st["seg"][0].update(b["seg"])
+        log("wled", {"ip": self.dev()["mac"], "body": b})
+        self.send_json({"success": True})
+
+
+def wled_ddp():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind((ip("127.0.0.7"), P["ddp"]))
+    while True:
+        data, _ = s.recvfrom(2048)
+        off = struct.unpack(">I", data[4:8])[0]
+        n = struct.unpack(">H", data[8:10])[0]
+        log("wled_ddp", {"flags": data[0], "type": data[2], "offset": off, "len": n, "push": bool(data[0] & 1),
+                         "first": list(data[10:13])})
+
+
+def wled_mdns():
+    # Answers a PTR question for _wled._tcp.local, to the port it came from.
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind((ip("127.0.0.8"), P["mdns"]))
+    while True:
+        data, addr = s.recvfrom(2048)
+        if b"\x05_wled\x04_tcp\x05local" in data and not data[2] & 0x80:
+            name = b"\x0dWindow-Matrix\x05_wled\x04_tcp\x05local\x00"
+            ans = b"\x05_wled\x04_tcp\x05local\x00" + struct.pack(">HHIH", 12, 1, 120, len(name)) + name
+            s.sendto(struct.pack(">HHHHHH", 0, 0x8400, 0, 1, 0, 0) + ans, addr)
+
+
 class Log(Base):
     def do_GET(self):
         q = parse_qs(urlparse(self.path).query)
@@ -409,8 +488,8 @@ def http(ip, port, handler):
 
 
 if REAL:
-    udp = {"govee": [govee], "lifx": [lifx], "twinkly": [twinkly_discovery, twinkly_rt], "yeelight": [yeelight_ssdp, yeelight_tcp]}
-    web = {"twinkly": Twinkly, "shelly1": Shelly1, "shelly2": Shelly2, "tasmota": Tasmota, "hue": Hue}
+    udp = {"govee": [govee], "lifx": [lifx], "twinkly": [twinkly_discovery, twinkly_rt], "yeelight": [yeelight_ssdp, yeelight_tcp], "wled": [wled_ddp]}
+    web = {"twinkly": Twinkly, "shelly1": Shelly1, "shelly2": Shelly2, "tasmota": Tasmota, "hue": Hue, "wled": Wled}
     for b in WANT:
         for fn in udp.get(b, []):
             thread(fn)
@@ -419,12 +498,15 @@ if REAL:
     print("fake brands (real ports):", " ".join(sorted(WANT)), flush=True)
     http(ANY, 18099, Log)
 else:
-    for fn in (govee, lifx, twinkly_discovery, twinkly_rt, yeelight_ssdp, yeelight_tcp):
+    for fn in (govee, lifx, twinkly_discovery, twinkly_rt, yeelight_ssdp, yeelight_tcp, wled_ddp, wled_mdns):
         thread(fn)
     thread(http, "127.0.0.1", 18090, Twinkly)
     thread(http, "127.0.0.3", 18091, Shelly1)
     thread(http, "127.0.0.4", 18091, Shelly2)
     thread(http, "127.0.0.5", 18091, Tasmota)
     thread(http, "127.0.0.6", 18091, Hue)
+    thread(http, "127.0.0.7", 18091, Wled)
+    thread(http, "127.0.0.8", 18091, Wled)
+    thread(http, "127.0.0.10", 18091, Wled)
     print("fake brands up", flush=True)
     http("127.0.0.9", 18099, Log)

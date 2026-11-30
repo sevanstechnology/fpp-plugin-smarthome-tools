@@ -12,6 +12,8 @@
 //   Tasmota   HTTP /cm?cmnd=...
 //   Yeelight  SSDP on 239.255.255.250:1982, JSON over TCP 55443. Needs "LAN
 //             Control" on; about 60 commands a minute at most.
+//   WLED      mDNS _wled._tcp plus HTTP /json/info; JSON API for commands,
+//             DDP (UDP 4048) per pixel for shows.
 
 #include "../sh/Driver.h"
 
@@ -148,6 +150,28 @@ public:
     std::string label() const override { return "Yeelight"; }
     std::vector<Found> discover(DiscoverContext const& ctx) override;
     std::unique_ptr<Endpoint> open(DeviceRecord const& d) override;
+
+private:
+    Ports m_ports;
+};
+
+class WledDriver : public Driver {
+public:
+    struct Ports {
+        uint16_t http = 80;
+        uint16_t ddp = 4048;
+        uint16_t mdns = 5353;
+        std::string mdnsGroup = "224.0.0.251";  // "" sends to the context's broadcast targets (tests)
+        bool avahi = true;                      // also read FPP's avahi cache
+    };
+    WledDriver() = default;
+    explicit WledDriver(Ports p) : m_ports(std::move(p)) {}
+    std::string brand() const override { return "wled"; }
+    std::string label() const override { return "WLED"; }
+    std::vector<Found> discover(DiscoverContext const& ctx) override;
+    std::unique_ptr<Endpoint> open(DeviceRecord const& d) override;
+    // A Found from a WLED's /json/info.
+    static Found foundFromInfo(std::string const& ip, Json::Value const& info);
 
 private:
     Ports m_ports;
