@@ -9,6 +9,7 @@
 $menuEntries = Array(
 	Array('text' => 'Smart Home Tools', 'type' => 'output', 'page' => 'smarthome.php', 'wrap' => 1),
 	Array('text' => 'Smart Home Tools', 'type' => 'status', 'page' => 'smarthome.php', 'wrap' => 1),
+	Array('text' => 'Smart Home Tools', 'type' => 'help', 'page' => 'help/help.php', 'wrap' => 1),
 );
 
 ##############################################################################

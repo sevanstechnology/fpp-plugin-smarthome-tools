@@ -113,8 +113,7 @@ $shtTapoSaved = !empty($pluginSettings['TapoAuthV2']) || !empty($pluginSettings[
     </div>
     <div class="sht-section"><h3>About</h3></div>
     <div class="sht-note">
-      Smart Home Tools by <b>Sevans Technology</b>. TP-Link, Kasa, Tapo, Govee and Tasmota support began in
-      <a href="https://github.com/computergeek1507/fpp-plugin-tplink" target="_blank">fpp-plugin-tplink</a> by Scott Hanson (computergeek1507).
+      Smart Home Tools by <b>Sevans Technology</b>. Press <b>F1</b> on this page, or open Help &rarr; Smart Home Tools, for the full guide.
       <br><a href="https://github.com/sevanstechnology/fpp-plugin-smarthome-tools" target="_blank">Source and issues on GitHub</a>
     </div>
   </section>
