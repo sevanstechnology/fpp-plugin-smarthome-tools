@@ -545,7 +545,7 @@
                 notes += '<div class="sht-note">FPP reads channels <b>' + range + '</b> from sequences for these devices.</div>';
             } else {
                 notes += '<div class="sht-note gold"><b>Restart FPPD</b> (Status/Control &rarr; Restart FPPD) so it reads channels ' + range +
-                         ' from sequences. Until then, sequences can't reach devices whose channels are past this FPP's other outputs.</div>';
+                         ' from sequences. Until then, sequences can&rsquo;t reach devices whose channels are past this FPP&rsquo;s other outputs.</div>';
             }
         }
         fetch('api/fppd/status').then(function (r) { return r.json(); }).then(function (s) {
@@ -582,9 +582,18 @@
     });
 
     // ---- start ----------------------------------------------------------------
+    // A link can open a tab directly: smarthome.php#discover, #xlights, ...
+    var tabs = ['devices', 'discover', 'groups', 'xlights', 'settings'];
     var startTab = 'devices';
     try { startTab = localStorage.getItem('shtTab') || 'devices'; } catch (e) {}
+    var fromHash = (location.hash || '').replace('#', '');
+    if (tabs.indexOf(fromHash) >= 0) { startTab = fromHash; }
+    if (tabs.indexOf(startTab) < 0) { startTab = 'devices'; }
     showTab(startTab);
+    window.addEventListener('hashchange', function () {
+        var h = (location.hash || '').replace('#', '');
+        if (tabs.indexOf(h) >= 0) { showTab(h); }
+    });
     load();
     setInterval(function () {
         var a = document.activeElement;
