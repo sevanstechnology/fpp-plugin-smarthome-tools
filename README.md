@@ -116,7 +116,7 @@ The older `TPLink …` and `WiZ …` commands still work, so existing playlists 
 
 | Brand | Found by | Controlled by | Notes |
 |---|---|---|---|
-| TP-Link Kasa / Tapo | UDP 9999 and 20002 | Kasa protocol, KLAP | Tapo and KLAP devices need the Kasa/Tapo account under **Settings**, and newer Tapo firmware needs **Third-Party Compatibility** on in the Tapo app |
+| TP-Link Kasa / Tapo | UDP 9999 and 20002 | Kasa protocol, KLAP, TPAP | Tapo, KLAP and TPAP devices need the Kasa/Tapo account under **Settings** |
 | WiZ | UDP 38899 | UDP 38899 | allow local control in the WiZ app |
 | WLED | mDNS, FPP's device list, HTTP | JSON API; DDP in shows | |
 | Govee | LAN API (multicast 4001) | UDP 4003 | turn on **LAN Control** in the Govee app |
@@ -127,7 +127,16 @@ The older `TPLink …` and `WiZ …` commands still work, so existing playlists 
 | Tasmota | HTTP, address by address | HTTP | |
 | Yeelight | SSDP 1982 | TCP 55443 | about one command a second |
 
-The Kasa/Tapo password is never stored, only the hash the devices check. Some newer TP-Link firmware uses TP-Link's newest login (TPAP), which isn't supported yet; Discover marks those devices, and turning on **Third-Party Compatibility** in the Kasa or Tapo app switches them to one the plugin uses. Devices on another subnet or VLAN need the brand's ports allowed between the networks.
+The Kasa/Tapo password is never stored, only the hashes the devices check.
+
+**TPAP.** Some newer TP-Link firmware (the KP125M on 1.4, for one) uses TP-Link's newest login, TPAP: SPAKE2+ on P-256 over plain HTTP, then AES-CCM encrypted requests. The plugin speaks it natively for devices that take the account password on HTTP (`tls 0`, `pake 2`), which covers plugs (on/off and status). Notes:
+- TPAP devices ask for the password as its SHA-1, so the plugin keeps that hash too (`TapoAuthTpap`). Unlike the KLAP hashes it isn't mixed with the email, so a weak password could be guessed back from it by someone who can read this FPP's settings.
+- An account saved by an older version has no TPAP hash: enter the password again under **Settings** and save. Discover says so.
+- Devices that only take TPAP over TLS (`tls 1` or `2`, which needs a TP-Link client certificate), or only a device default or setup code, aren't supported yet; Discover and the log say why. **Third-Party Compatibility** in the Kasa or Tapo app may switch some of them to KLAP.
+- A device in another TP-Link account than the one in Settings is left alone, and after a wrong password a TPAP device isn't tried again for 5 minutes: each refused login counts toward the device locking the account out.
+- The TPAP code is ported from [kasa-rs](https://github.com/cmackenzie1/kasa-rs) (MIT) and checked against python-kasa's TPAP work.
+
+ Devices on another subnet or VLAN need the brand's ports allowed between the networks.
 
 ## Moving from fpp-plugin-tplink or fpp-plugin-wiz
 
@@ -139,7 +148,7 @@ Install this plugin first, then uninstall the old one, so the same devices aren'
 ## Developing
 
 - **Device code:** in `src/`. It builds without FPP and is tested against fake devices on 127.0.0.x.
-- **Running the tests:** `tests/run_all.sh` runs every suite: drivers, discovery, the Tapo/KLAP client, WiZ, and the xLights export.
+- **Running the tests:** `tests/run_all.sh` runs every suite: drivers, discovery, the Tapo/KLAP client, TPAP (kasa-rs's known answers and a fake KP125M, `tests/fake_tpap.py`), WiZ, and the xLights export.
 - **Requirements:** a C++17 compiler, OpenSSL and jsoncpp headers, python3 and php-cli. The official FPP Docker image (`falconchristmas/fpp`) has them all. The Tapo tests also need `pip install python-kasa`.
 
 ## License

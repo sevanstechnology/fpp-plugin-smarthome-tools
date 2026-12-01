@@ -8,7 +8,7 @@ PYTHON=${PYTHON:-python3}
 PORT=${PORT:-18080}
 
 c++ -std=c++17 -Wall -Wextra -O1 -o tapo_tests tapo_tests.cpp \
-    ../src/core/Klap.cpp ../src/core/TapoClient.cpp ../src/core/MiniJson.cpp \
+    ../src/core/Klap.cpp ../src/core/TapoClient.cpp ../src/core/Tpap.cpp ../src/core/MiniJson.cpp \
     $(pkg-config --cflags --libs libcrypto 2>/dev/null || echo -lcrypto) -lpthread
 
 # Known answers from python-kasa for the hash and cipher checks.

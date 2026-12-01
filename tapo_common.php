@@ -1,8 +1,13 @@
 <?php
-// The Tapo account is stored only as the KLAP auth hashes a device checks
-// during the handshake (see src/core/Klap.h), never as the password:
-//   TapoAuthV2 = base64(sha256(sha1(email) . sha1(password)))  Tapo devices
-//   TapoAuthV1 = base64(md5(md5(email) . md5(password)))       Kasa devices on KLAP
+// The Tapo account is stored only as the hashes a device checks when it logs
+// in (see src/core/Klap.h and src/core/Tpap.h), never as the password:
+//   TapoAuthV2   = base64(sha256(sha1(email) . sha1(password)))  Tapo devices
+//   TapoAuthV1   = base64(md5(md5(email) . md5(password)))       Kasa devices on KLAP
+//   TapoAuthTpap = base64(sha1(password))                         devices on TPAP
+// TPAP devices (TP-Link's newest login) ask for the password as its SHA-1
+// ("password_shadow" 2) and run it through PBKDF2 with their own salt, so
+// that SHA-1 is the least this box can keep. Unlike the others it is not
+// mixed with the email, so a weak password could be guessed back from it.
 // The hashes still let this box control the devices on the LAN, but the Tapo
 // account password (which also opens the Tapo cloud and app) is not kept here.
 
@@ -36,7 +41,7 @@ function tapoReadSettingsFile($file) {
 function tapoAccountSettings($configDir) {
     global $tapoPluginName, $tapoOldPluginName;
     $s = tapoReadSettingsFile($configDir . "/plugin." . $tapoPluginName);
-    if (empty($s['TapoAuthV2']) && empty($s['TapoAuthV1'])) {
+    if (empty($s['TapoAuthV2']) && empty($s['TapoAuthV1']) && empty($s['TapoAuthTpap'])) {
         $old = tapoReadSettingsFile($configDir . "/plugin." . $tapoOldPluginName);
         foreach (array('TapoUsername', 'TapoAuthV1', 'TapoAuthV2', 'TapoPassword') as $k) {
             if (isset($old[$k]) && !isset($s[$k])) {
@@ -51,7 +56,7 @@ function tapoAccountSettings($configDir) {
 // settings, once. Returns the settings to use.
 function tapoMigrateAccount($configDir, $current) {
     global $tapoPluginName;
-    if (!empty($current['TapoAuthV2']) || !empty($current['TapoAuthV1'])) {
+    if (!empty($current['TapoAuthV2']) || !empty($current['TapoAuthV1']) || !empty($current['TapoAuthTpap'])) {
         return $current;
     }
     $s = tapoAccountSettings($configDir);
@@ -71,6 +76,7 @@ function tapoAuthHashes($email, $password) {
     return array(
         "TapoAuthV1" => base64_encode(md5(md5($email, true) . md5($password, true), true)),
         "TapoAuthV2" => base64_encode(hash('sha256', sha1($email, true) . sha1($password, true), true)),
+        "TapoAuthTpap" => base64_encode(sha1($password, true)),
     );
 }
 

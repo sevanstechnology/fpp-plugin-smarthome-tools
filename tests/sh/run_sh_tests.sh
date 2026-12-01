@@ -15,7 +15,7 @@ c++ -std=gnu++23 -O1 -w -o sh_tests sh_tests.cpp \
     $S/TPLinkItem.cpp $S/TPLinkLight.cpp $S/TPLinkSwitch.cpp $S/BaseItem.cpp $S/BaseSwitch.cpp $S/BaseLight.cpp \
     $S/GoveeLight.cpp $S/TasmotaLight.cpp $S/TasmotaSwitch.cpp $S/KasaKLAPItem.cpp $S/KasaKLAPLight.cpp \
     $S/KasaKLAPSwitch.cpp $S/core/KasaProtocol.cpp $S/core/KasaSocket.cpp $S/core/MiniJson.cpp \
-    $S/core/RelaySender.cpp $S/core/Klap.cpp $S/core/TapoClient.cpp \
+    $S/core/RelaySender.cpp $S/core/Klap.cpp $S/core/TapoClient.cpp $S/core/Tpap.cpp \
     -I$FPP -I/usr/include/jsoncpp -L$FPP -lfpp -ljsoncpp -lcrypto -lcurl -lpthread -Wl,-rpath,$FPP
 
 ./sh_tests
