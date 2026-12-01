@@ -212,6 +212,11 @@ std::vector<Found> KasaDriver::discover(DiscoverContext const& ctx) {
                 if (enc == "AES") {
                     f.supported = false;
                     f.note = "Old firmware (AES); update it in the Tapo app";
+                } else if (enc == "TPAP") {
+                    // TP-Link's newest login (SPAKE2+ based); not supported yet.
+                    f.supported = false;
+                    f.note = "Uses TP-Link's newest login (TPAP), which isn't supported yet. Turn on Third-Party "
+                             "Compatibility in the Kasa or Tapo app (Me > Third-Party Services), then Discover again";
                 } else if (hasWord(type, "BULB")) {
                     f.kind = Kind::LightRGB;
                 } else if (hasWord(type, "PLUG") || hasWord(type, "SWITCH")) {

@@ -20,7 +20,7 @@ c++ -std=gnu++23 -O1 -w -o sh_tests sh_tests.cpp \
 
 ./sh_tests
 
-"$PYTHON" ../fake_discovery.py 19999 20012 &
+"$PYTHON" ../fake_discovery.py 19999 20012 20013 18081 &
 P1=$!
 "$PYTHON" ../fake_tapo.py 18080 &
 P2=$!
@@ -29,7 +29,7 @@ P3=$!
 trap 'kill $P1 $P2 $P3 2>/dev/null' EXIT
 sleep 1
 
-./sh_tests 19999 20012 18080 38999
+./sh_tests 19999 20012 18080 38999 20013 18081
 
 # The v2 brand drivers against their fakes.
 c++ -std=gnu++23 -O1 -w -o drivers_tests drivers_tests.cpp \

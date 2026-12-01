@@ -125,6 +125,8 @@
   <li><b>Govee:</b> turn on <b>LAN Control</b> for the light in the Govee app.</li>
   <li><b>Hue:</b> press the bridge's link button, then click <b>Pair</b> within 30 seconds.</li>
   <li><b>Tapo:</b> check the account under Settings and Third-Party Compatibility in the Tapo app.</li>
+  <li><b>TP-Link device on TPAP:</b> some newer Kasa and Tapo firmware uses TP-Link's newest login (TPAP), which isn't supported yet; Discover marks these. Turning on <b>Third-Party Compatibility</b> in the Kasa or Tapo app (Me &rarr; Third-Party Services) switches them to a login the plugin uses.</li>
+  <li><b>&ldquo;Did not accept the account&rdquo;</b> on one TP-Link device while others work: that device is set up under another TP-Link account, or still has an old password. Check which account it is in, in the Kasa or Tapo app.</li>
 </ul>
 
 <p><a href="https://github.com/sevanstechnology/fpp-plugin-smarthome-tools" target="_blank">Smart Home Tools on GitHub</a> &middot; Sevans Technology</p>

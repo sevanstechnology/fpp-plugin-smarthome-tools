@@ -127,7 +127,7 @@ The older `TPLink …` and `WiZ …` commands still work, so existing playlists 
 | Tasmota | HTTP, address by address | HTTP | |
 | Yeelight | SSDP 1982 | TCP 55443 | about one command a second |
 
-The Kasa/Tapo password is never stored, only the hash the devices check. Devices on another subnet or VLAN need the brand's ports allowed between the networks.
+The Kasa/Tapo password is never stored, only the hash the devices check. Some newer TP-Link firmware uses TP-Link's newest login (TPAP), which isn't supported yet; Discover marks those devices, and turning on **Third-Party Compatibility** in the Kasa or Tapo app switches them to one the plugin uses. Devices on another subnet or VLAN need the brand's ports allowed between the networks.
 
 ## Moving from fpp-plugin-tplink or fpp-plugin-wiz
 

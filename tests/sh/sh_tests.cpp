@@ -240,6 +240,26 @@ static void wizTests(uint16_t port) {
     CHECK(!ep->query().online);
 }
 
+// A device on TP-Link's newest login (TPAP): discovery says it can't be used
+// yet and what to do, and a KLAP login attempt says the same.
+static void tpapTests(uint16_t tdp, uint16_t http) {
+    std::puts("Kasa: a TPAP device is reported as not supported yet, with what to do");
+    sh::DiscoverContext ctx;
+    ctx.duration = 600ms;
+    ctx.sweep = { "127.0.0.1" };
+    sh::KasaDriver d(tplink::tapo::Credentials(), sh::KasaDriver::Ports{ 1, tdp, 0 });
+    auto f = d.discover(ctx);
+    CHECK(f.size() == 1);
+    if (!f.empty()) {
+        CHECK(f[0].model == "P400M(US)" && f[0].protocol == "TPAP" && !f[0].supported);
+        CHECK(f[0].note.find("TPAP") != std::string::npos && f[0].note.find("Third-Party Compatibility") != std::string::npos);
+    }
+    auto c = tplink::tapo::Client::shared("127.0.0.1", tplink::tapo::Credentials::fromPassword("a@b.c", "x"), http);
+    std::string reply, err;
+    CHECK(!c->request("{\"system\":{\"get_sysinfo\":{}}}", reply, tplink::tapo::Options(), &err));
+    CHECK(err.find("TPAP") != std::string::npos);
+}
+
 int main(int argc, char** argv) {
     rangesTests();
     registryTests();
@@ -247,6 +267,9 @@ int main(int argc, char** argv) {
         kasaTests(static_cast<uint16_t>(std::atoi(argv[1])), static_cast<uint16_t>(std::atoi(argv[2])),
                   static_cast<uint16_t>(std::atoi(argv[3])));
         wizTests(static_cast<uint16_t>(std::atoi(argv[4])));
+    }
+    if (argc >= 7) {
+        tpapTests(static_cast<uint16_t>(std::atoi(argv[5])), static_cast<uint16_t>(std::atoi(argv[6])));
     }
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

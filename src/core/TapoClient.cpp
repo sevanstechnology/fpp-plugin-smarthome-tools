@@ -531,13 +531,19 @@ bool Client::handshake(Options const& options, std::string* error) {
     if (!post("/app/handshake1", localSeed, reply, options, error)) {
         return false;
     }
+    // Devices on TP-Link's newest login (TPAP) turn KLAP down: with HTTP 403, or
+    // with a small "200 OK" web page instead of the 48-byte handshake reply.
+    static char const* const kNotKlap =
+        "the device doesn't accept KLAP logins: it is probably on TP-Link's newest login (TPAP), which this plugin "
+        "can't use yet. In the Kasa or Tapo app, turn on Third-Party Compatibility (Me -> Third-Party Services), "
+        "then run Discover again";
     if (reply.status != 200) {
-        return fail(error, "handshake1 got HTTP " + std::to_string(reply.status) +
-                               "; the device may not speak KLAP (older Tapo firmware uses a different protocol,"
-                               " update the firmware) or third-party control is off in the Tapo app");
+        return fail(error, "handshake1 got HTTP " + std::to_string(reply.status) + "; " + kNotKlap);
     }
     if (reply.body.size() != 48) {
-        return fail(error, "handshake1 reply was " + std::to_string(reply.body.size()) + " bytes, expected 48");
+        bool const page = !reply.body.empty() && reply.body[0] == '<';
+        return fail(error, "handshake1 reply was " + std::to_string(reply.body.size()) + " bytes, expected 48" +
+                               (page ? std::string("; ") + kNotKlap : std::string()));
     }
     const std::string remoteSeed = reply.body.substr(0, 16);
     const std::string serverHash = reply.body.substr(16);
@@ -569,8 +575,10 @@ bool Client::handshake(Options const& options, std::string* error) {
     }
     if (!matched) {
         return fail(error,
-                    "the device did not accept the Kasa/Tapo account email/password (both are case-sensitive). "
-                    "If they are right, turn on Third-Party Compatibility in the Tapo app");
+                    "the device did not accept the Kasa/Tapo account email/password (both are case-sensitive), "
+                    "nor a factory default. It is probably set up under another TP-Link account, or still has an "
+                    "old password for this one: check which account it is in, in the Kasa or Tapo app. If the "
+                    "account is right, turn on Third-Party Compatibility in the app");
     }
 
     m_sessionCookie = reply.sessionCookie;
