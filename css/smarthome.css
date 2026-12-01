@@ -168,6 +168,13 @@
 #sht .sht-dialog { background: var(--sht-ink-2); border: 1px solid var(--sht-line); border-radius: 16px; padding: 20px; width: min(460px, 100%); display: flex; flex-direction: column; gap: 12px; }
 #sht .sht-field { display: flex; flex-direction: column; gap: 4px; }
 #sht .sht-field label { color: var(--sht-slate); font-size: 13px; }
+#sht .sht-dialog.wide { width: min(620px, 100%); }
+#sht .sht-picklist { max-height: 46vh; overflow-y: auto; border: 1px solid var(--sht-line); border-radius: 10px; }
+#sht .sht-picklist label { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--sht-line); cursor: pointer; }
+#sht .sht-picklist label:last-child { border-bottom: 0; }
+#sht .sht-picklist label:hover { background: rgba(255, 255, 255, 0.03); }
+#sht .sht-picklist .grow { flex: 1; min-width: 0; }
+#sht .sht-picklist .sht-sub { display: block; }
 #sht .sht-toast {
     position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--sht-ink-3); color: var(--sht-paper);
     border: 1px solid var(--sht-violet); border-radius: 12px; padding: 10px 16px; z-index: 2100; display: none;

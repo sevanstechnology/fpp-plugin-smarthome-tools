@@ -1181,6 +1181,49 @@ public:
         return v;
     }
 
+    // Sets a group's members in one save: {"name": "Porch", "ids": [...],
+    // "from": "Old name"}. Devices in ids join `name`; devices in the old group
+    // (`from`, or `name` when there is no from) that aren't in ids leave it. An
+    // empty name with no ids deletes the group `from`.
+    Json::Value setGroup(Json::Value const& b) {
+        Json::Value v;
+        std::string const name = trim(b.get("name", "").asString());
+        std::string const from = b.isMember("from") ? b["from"].asString() : name;
+        std::set<std::string> ids;
+        for (auto const& i : b["ids"]) {
+            ids.insert(i.asString());
+        }
+        if (name.empty() && !ids.empty()) {
+            v["error"] = "the group needs a name";
+            return v;
+        }
+        int changed = 0;
+        {
+            std::lock_guard<std::mutex> l(m_regMutex);
+            for (auto& d : m_reg.devices) {
+                std::string g = d.group;
+                if (ids.count(d.id)) {
+                    g = name;
+                } else if (!from.empty() && d.group == from) {
+                    g = "";
+                }
+                if (g != d.group) {
+                    d.group = g;
+                    ++changed;
+                }
+            }
+            if (changed) {
+                saveRegistry();
+            }
+        }
+        if (changed) {
+            rebuild();
+        }
+        v["ok"] = true;
+        v["changed"] = changed;
+        return v;
+    }
+
     Json::Value devicesJson() {
         Json::Value v;
         std::vector<DeviceRecord> recs;
@@ -1346,6 +1389,9 @@ public:
         }
         if (parts[0] == "control" && post) {
             return write(control(b));
+        }
+        if (parts[0] == "group" && post) {
+            return write(setGroup(b));
         }
         if (parts[0] == "wled" && parts.size() >= 2 && parts[1] == "presets") {
             // Every preset name saved on the WLEDs that answer, for FPP's command

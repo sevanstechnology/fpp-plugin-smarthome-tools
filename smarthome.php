@@ -75,7 +75,10 @@ $shtTapoSaved = !empty($pluginSettings['TapoAuthV2']) || !empty($pluginSettings[
 
   <!-- Groups -->
   <section class="sht-panel" id="sht-groups">
-    <div class="sht-note">A group switches several devices at once, from here or from FPP commands (<code>SmartHome Set</code> with the group's name as the target). Put devices in a group with the <i class="fas fa-ellipsis-h"></i> menu on their card.</div>
+    <div class="sht-note">A group switches several devices at once, from here or from FPP commands (<code>SmartHome Set</code> with the group's name as the target). Click <b>New group</b> to make one and tick its devices; <b>Edit</b> on a group changes its devices or name.</div>
+    <div class="sht-bar">
+      <button class="sht-btn primary" id="shtNewGroup"><i class="fas fa-plus"></i> New group</button>
+    </div>
     <div class="sht-grid" id="shtGroupGrid"></div>
   </section>
 

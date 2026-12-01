@@ -69,7 +69,12 @@
 <p>Devices are also followed automatically: when one stops answering, the plugin looks for its MAC address on the network and switches to its new IP.</p>
 
 <h3>Groups</h3>
-<p>A group switches several devices at once, from this tab or from FPP commands: use the group's name as the target. Put devices in a group from their card's <b>&hellip;</b> menu, or as you add them on the Discover tab.</p>
+<p>A group switches several devices at once, from this tab or from FPP commands: use the group's name as the target.</p>
+<ul>
+  <li><b>New group:</b> give it a name, tick its devices (the search box narrows the list), and click <b>Save</b>.</li>
+  <li><b>Edit</b> on a group card changes its name or devices, or deletes the group. Deleting a group leaves its devices as they are.</li>
+  <li>You can also set one device's group from its card's <b>&hellip;</b> menu, or put new devices in a group as you add them on the Discover tab.</li>
+</ul>
 <p>A group with WLEDs in it also has a <b>WLED preset</b> list. Choosing a preset starts it on every WLED in the group, looked up by name on each one, so the preset can have a different number on each WLED.</p>
 
 <h3>xLights</h3>

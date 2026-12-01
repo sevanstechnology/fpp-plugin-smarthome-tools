@@ -62,7 +62,7 @@ The menu also has **Identify**, which flashes the light or clicks the plug so yo
 
 ![Device menu](docs/images/edit.png)
 
-The **Groups** tab switches a whole group at once. A group's name also works as the target of an FPP command.
+The **Groups** tab switches a whole group at once. **New group** makes one: name it and tick its devices. **Edit** on a group changes its devices or name. A group's name also works as the target of an FPP command.
 
 **WLED presets by name:** a group with WLEDs has a **WLED preset** list, and the Devices tab has one next to Refresh for every WLED shown. Choosing, say, "World of Color" starts that preset on each WLED that has it, looked up by name, so the preset number can differ from one WLED to the next.
 

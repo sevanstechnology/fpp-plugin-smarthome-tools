@@ -316,7 +316,7 @@
         $('shtDialog').innerHTML = html;
         $('shtModal').classList.add('open');
     }
-    function closeModal() { $('shtModal').classList.remove('open'); }
+    function closeModal() { $('shtModal').classList.remove('open'); $('shtDialog').classList.remove('wide'); }
     $('shtModal').addEventListener('click', function (ev) { if (ev.target.id === 'shtModal') { closeModal(); } });
 
     function editDevice(d) {
@@ -523,7 +523,7 @@
         state.devices.forEach(function (d) { if (d.group) { (groups[d.group] = groups[d.group] || []).push(d); } });
         var names = Object.keys(groups).sort();
         if (!names.length) {
-            $('shtGroupGrid').innerHTML = '<div class="sht-empty" style="grid-column:1/-1"><span class="big"><i class="fas fa-layer-group"></i></span>No groups yet. Open a device\'s <i class="fas fa-ellipsis-h"></i> menu and give it a group.</div>';
+            $('shtGroupGrid').innerHTML = '<div class="sht-empty" style="grid-column:1/-1"><span class="big"><i class="fas fa-layer-group"></i></span>No groups yet. Click <b>New group</b> to make one.</div>';
             return;
         }
         $('shtGroupGrid').innerHTML = names.map(function (n) {
@@ -537,11 +537,75 @@
                 '<div class="sht-sub">' + list.map(function (d) { return esc(d.name || d.ip); }).join(', ') + '</div>' +
                 '<div class="sht-row"><button class="sht-btn small primary" data-gact="on">On</button><button class="sht-btn small" data-gact="off">Off</button>' +
                 (hasColor ? '<input type="color" value="#ff0000" data-gact="color" title="Colour">' : '') +
+                '<button class="sht-btn small ghost" data-gedit="1" title="Change its devices or name"><i class="fas fa-pen"></i> Edit</button>' +
                 '<span class="grow"></span><span class="sht-sub">Target: <code>' + esc(n) + '</code></span></div>' +
                 (presetSel ? '<div class="sht-row">' + presetSel + '</div>' : '') + '</div>';
         }).join('');
     }
+    // New group / Edit group: a name and a checklist of devices.
+    function editGroup(groupName) {
+        var editing = !!groupName;
+        var h = '<h3>' + (editing ? 'Edit group' : 'New group') + '</h3>';
+        h += '<div class="sht-field"><label>Name (also the target in FPP commands)</label><input type="text" id="shtGrName" value="' + esc(groupName || '') + '" placeholder="e.g. Porch, Christmas trees"></div>';
+        h += '<div class="sht-field"><label>Devices <span id="shtGrCount"></span></label><input type="text" id="shtGrSearch" placeholder="Search name, IP, brand"></div>';
+        h += '<div class="sht-picklist" id="shtGrList"></div>';
+        h += '<div class="sht-row">' + (editing ? '<button class="sht-btn ghost" id="shtGrDelete" style="color:var(--sht-bad)"><i class="fas fa-trash"></i> Delete group</button>' : '') +
+             '<span class="grow"></span><button class="sht-btn ghost" id="shtGrCancel">Cancel</button><button class="sht-btn primary" id="shtGrSave">Save</button></div>';
+        openModal(h);
+        $('shtDialog').classList.add('wide');
+        var picked = {};
+        state.devices.forEach(function (d) { if (editing && d.group === groupName) { picked[d.id] = true; } });
+        var devs = state.devices.slice().sort(function (a, c) { return (a.name || a.ip).localeCompare(c.name || c.ip); });
+        function count() {
+            var n = Object.keys(picked).filter(function (k) { return picked[k]; }).length;
+            $('shtGrCount').textContent = '(' + n + ' ticked)';
+        }
+        function list() {
+            var q = $('shtGrSearch').value.trim().toLowerCase();
+            $('shtGrList').innerHTML = devs.filter(function (d) {
+                return !q || [d.name, d.ip, brandLabel(d.brand), d.model, d.group].join(' ').toLowerCase().indexOf(q) >= 0;
+            }).map(function (d) {
+                var other = d.group && d.group !== groupName ? ' &middot; now in ' + esc(d.group) : '';
+                return '<label><input type="checkbox" data-gid="' + esc(d.id) + '"' + (picked[d.id] ? ' checked' : '') + '>' +
+                    '<span class="grow"><span class="sht-name" style="font-size:14px">' + esc(d.name || d.ip) + '</span>' +
+                    '<span class="sht-sub">' + esc(brandLabel(d.brand)) + ' &middot; ' + esc(kindLabel(d.kind)) + ' &middot; ' + esc(d.ip) + other + '</span></span></label>';
+            }).join('') || '<div class="sht-empty">Nothing matches.</div>';
+            count();
+        }
+        list();
+        $('shtGrSearch').oninput = list;
+        $('shtGrList').onchange = function (ev) {
+            var id = ev.target.getAttribute('data-gid');
+            if (id) { picked[id] = ev.target.checked; count(); }
+        };
+        $('shtGrCancel').onclick = closeModal;
+        if (editing) {
+            $('shtGrDelete').onclick = function () {
+                if (!confirm('Delete the group ' + groupName + '? Its devices stay; they just leave the group.')) { return; }
+                api('/group', 'POST', { from: groupName, name: '', ids: [] }).then(function () { closeModal(); toast('Group deleted'); load(); });
+            };
+        }
+        $('shtGrSave').onclick = function () {
+            var name = $('shtGrName').value.trim();
+            var ids = Object.keys(picked).filter(function (k) { return picked[k]; });
+            if (!name) { toast('Give the group a name'); $('shtGrName').focus(); return; }
+            if (!ids.length) { toast('Tick at least one device'); return; }
+            var clash = state.devices.some(function (d) { return d.group && d.group.toLowerCase() === name.toLowerCase() && d.group !== groupName; });
+            if (clash && !confirm('There is already a group called ' + name + '. Add these devices to it?')) { return; }
+            api('/group', 'POST', { from: editing ? groupName : '', name: name, ids: ids }).then(function (r) {
+                if (r.error) { toast(r.error); return; }
+                closeModal();
+                toast(editing ? 'Group saved' : 'Group ' + name + ' made');
+                load();
+            }).catch(function (e) { toast('Failed: ' + e.message); });
+        };
+        setTimeout(function () { $('shtGrName').focus(); }, 50);
+    }
+    $('shtNewGroup').addEventListener('click', function () { editGroup(''); });
+
     $('shtGroupGrid').addEventListener('click', function (ev) {
+        var ed = ev.target.closest ? ev.target.closest('button[data-gedit]') : null;
+        if (ed) { editGroup(ed.closest('[data-group]').getAttribute('data-group')); return; }
         var b = ev.target.closest ? ev.target.closest('button[data-gact]') : null;
         if (!b) { return; }
         var g = b.closest('[data-group]').getAttribute('data-group');
