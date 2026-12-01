@@ -6,6 +6,59 @@
 	"homeURL": "https://github.com/sevanstechnology/fpp-plugin-smarthome-tools",
 	"srcURL": "https://github.com/sevanstechnology/fpp-plugin-smarthome-tools.git",
 	"bugURL": "https://github.com/sevanstechnology/fpp-plugin-smarthome-tools/issues",
+	"privacy": {
+		"summary": "Everything stays on your own network: the plugin talks only to the lights and plugs you add, and to FPP on this device. No cloud service, no accounts online, no analytics.",
+		"sends": [
+			{
+				"to": "the lights and plugs you add, on your network",
+				"what": "on/off, brightness, colour and preset commands, and status checks",
+				"why": "to control them from shows, playlists, commands and the plugin page",
+				"alwaysOn": true
+			},
+			{
+				"to": "your network's broadcast address and the address ranges you enter under Also scan",
+				"what": "discovery requests asking which devices are there",
+				"why": "to find devices when you press Discover",
+				"alwaysOn": false
+			},
+			{
+				"to": "your TP-Link Kasa and Tapo devices",
+				"what": "a login proof derived from your TP-Link account (the password itself is never sent)",
+				"why": "newer Kasa and Tapo firmware only accepts commands after this local login",
+				"alwaysOn": false
+			}
+		],
+		"collects": [
+			{
+				"what": "the devices you add: name, IP address, MAC address, model, group and channel block",
+				"about": "operator",
+				"keptDays": null,
+				"canDelete": true,
+				"where": "plugin.smarthome.json in FPP's config directory, until you remove the device"
+			},
+			{
+				"what": "your TP-Link account email and hashes of its password (not the password)",
+				"about": "operator",
+				"keptDays": null,
+				"canDelete": true,
+				"where": "plugin.fpp-plugin-smarthome-tools in FPP's config directory, until you clear it in Settings or uninstall"
+			}
+		],
+		"sensors": [],
+		"remoteAccess": "none",
+		"systemChanges": [
+			{
+				"kind": "core-settings",
+				"what": "adds one Smart Home Tools entry to co-other.json (Other outputs) covering the channels of devices you put in shows, so FPP passes those channels to the plugin"
+			},
+			{
+				"kind": "download",
+				"what": "at install, apt-get installs libssl-dev and libjsoncpp-dev only if this FPP is missing them, to build the plugin"
+			}
+		],
+		"closedCode": false,
+		"other": "The plugin's page and API are served by FPP's own web server and need no extra port. During Discover it briefly opens UDP sockets to hear device replies, and closes them when the scan ends. On first start it copies devices from the older TP-Link and WiZ plugins' settings files."
+	},
 	"iconURL": "https://raw.githubusercontent.com/sevanstechnology/fpp-plugin-smarthome-tools/main/icon.png",
 	"allowUpdates": 1,
 	"versions": [
