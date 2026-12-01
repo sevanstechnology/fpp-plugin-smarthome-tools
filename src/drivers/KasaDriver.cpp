@@ -209,6 +209,15 @@ std::vector<Found> KasaDriver::discover(DiscoverContext const& ctx) {
                 f.extra["protocol"] = "klap";
                 f.extra["deviceType"] = type;
                 f.extra["httpPort"] = r["mgt_encrypt_schm"].get("http_port", 80).asInt();
+                // Kind first, so devices we can't log in to yet still show as what they are.
+                if (hasWord(type, "BULB")) {
+                    f.kind = Kind::LightRGB;
+                } else if (hasWord(type, "PLUG") || hasWord(type, "SWITCH")) {
+                    f.kind = Kind::Plug;
+                } else {
+                    f.supported = false;
+                    f.note = "Not supported (" + type + ")";
+                }
                 if (enc == "AES") {
                     f.supported = false;
                     f.note = "Old firmware (AES); update it in the Tapo app";
@@ -217,13 +226,6 @@ std::vector<Found> KasaDriver::discover(DiscoverContext const& ctx) {
                     f.supported = false;
                     f.note = "Uses TP-Link's newest login (TPAP), which isn't supported yet. Turn on Third-Party "
                              "Compatibility in the Kasa or Tapo app (Me > Third-Party Services), then Discover again";
-                } else if (hasWord(type, "BULB")) {
-                    f.kind = Kind::LightRGB;
-                } else if (hasWord(type, "PLUG") || hasWord(type, "SWITCH")) {
-                    f.kind = Kind::Plug;
-                } else {
-                    f.supported = false;
-                    f.note = "Not supported (" + type + ")";
                 }
                 found[ip] = f;
             }

@@ -252,6 +252,7 @@ static void tpapTests(uint16_t tdp, uint16_t http) {
     CHECK(f.size() == 1);
     if (!f.empty()) {
         CHECK(f[0].model == "P400M(US)" && f[0].protocol == "TPAP" && !f[0].supported);
+        CHECK(f[0].kind == sh::Kind::Plug);
         CHECK(f[0].note.find("TPAP") != std::string::npos && f[0].note.find("Third-Party Compatibility") != std::string::npos);
     }
     auto c = tplink::tapo::Client::shared("127.0.0.1", tplink::tapo::Credentials::fromPassword("a@b.c", "x"), http);
