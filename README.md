@@ -50,7 +50,7 @@ Every device gets a card with:
 
 - an on/off switch;
 - brightness and colour for lights;
-- presets for WLED;
+- presets for WLED, with the one running marked;
 - an online dot.
 
 The **…** menu on a card sets its name and group, and who controls it:
@@ -63,6 +63,8 @@ The menu also has **Identify**, which flashes the light or clicks the plug so yo
 ![Device menu](docs/images/edit.png)
 
 The **Groups** tab switches a whole group at once. A group's name also works as the target of an FPP command.
+
+**WLED presets by name:** a group with WLEDs has a **WLED preset** list, and the Devices tab has one next to Refresh for every WLED shown. Choosing, say, "World of Color" starts that preset on each WLED that has it, looked up by name, so the preset number can differ from one WLED to the next.
 
 ![Groups tab](docs/images/groups.png)
 
@@ -105,7 +107,7 @@ Use these in playlists, schedules and buttons. A target is a device name, a grou
 | `SmartHome Color` | red, green, blue, brightness % |
 | `SmartHome White` | colour temperature (2200–6500 K), brightness % |
 | `SmartHome Scene` | a built-in WiZ scene, brightness %, speed |
-| `SmartHome WLED Preset` | preset number (1–250), brightness % |
+| `SmartHome WLED Preset` | preset name or number, brightness % (the editor lists the preset names saved on your WLEDs) |
 | `SmartHome All On` / `SmartHome All Off` | none |
 
 The older `TPLink …` and `WiZ …` commands still work, so existing playlists keep running.

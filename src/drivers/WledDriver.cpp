@@ -203,7 +203,8 @@ public:
             if (info.isObject() && info.get("live", false).asBool()) {
                 st.detail = "showing a live feed";
             } else if (state.get("ps", -1).asInt() > 0) {
-                st.detail = "preset " + std::to_string(state["ps"].asInt());
+                st.preset = state["ps"].asInt();
+                st.detail = "preset " + std::to_string(st.preset);
             }
             if (info.isObject()) {
                 st.mac = formatMac(info.get("mac", "").asString());

@@ -545,6 +545,85 @@ public:
     }
 
     // Runs `fn` on every device at once and waits; returns how many succeeded.
+    // Starts a WLED preset given as a number ("3") or a name ("World of Color",
+    // matched without regard to case against that WLED's own presets).
+    static int presetId(Live& d, std::string const& which) {
+        std::string const w = lower(trim(which));
+        if (w.empty()) {
+            return 0;
+        }
+        if (w.find_first_not_of("0123456789") == std::string::npos) {
+            return std::atoi(w.c_str());
+        }
+        Json::Value const list = d.presets();
+        if (list.isArray()) {
+            for (auto const& p : list) {
+                if (lower(p.get("name", "").asString()) == w) {
+                    return p.get("id", 0).asInt();
+                }
+            }
+        }
+        return 0;
+    }
+    static bool startPreset(Live& d, std::string const& which, int percent) {
+        if (d.record().brand != "wled") {
+            return false;
+        }
+        int const id = presetId(d, which);
+        if (id < 1) {
+            LogWarn(VB_PLUGIN, "Smart Home: %s has no preset '%s'\n", d.record().name.c_str(), which.c_str());
+            return false;
+        }
+        bool const ok = d.scene(id, percent, 100);
+        if (ok) {
+            d.query();  // so the page shows the preset it is now on
+        }
+        return ok;
+    }
+    Json::Value wledPresetNames() {
+        std::vector<std::shared_ptr<Live>> wled;
+        for (auto& d : *std::atomic_load(&m_live)) {
+            if (d->record().brand == "wled" && d->lastStatus().online) {
+                wled.push_back(d);
+            }
+        }
+        std::vector<Json::Value> lists(wled.size());
+        std::vector<std::thread> ts;
+        for (size_t i = 0; i < wled.size(); ++i) {
+            ts.emplace_back([&lists, &wled, i]() { lists[i] = wled[i]->presets(); });
+        }
+        for (auto& t : ts) {
+            t.join();
+        }
+        // Ordered by preset number, each name once.
+        std::map<int, std::vector<std::string>> byId;
+        std::set<std::string> seen;
+        for (auto const& l : lists) {
+            if (!l.isArray()) {
+                continue;
+            }
+            for (auto const& p : l) {
+                byId[p.get("id", 0).asInt()].push_back(p.get("name", "").asString());
+            }
+        }
+        Json::Value out(Json::arrayValue);
+        for (auto const& kv : byId) {
+            for (auto const& n : kv.second) {
+                if (!n.empty() && seen.insert(lower(n)).second) {
+                    out.append(n);
+                }
+            }
+        }
+        // Then the numbers, so a playlist entry saved with a number keeps it
+        // when edited (FPP shows this list as a drop-down).
+        for (auto const& kv : byId) {
+            if (kv.first > 0) {
+                out.append(std::to_string(kv.first));
+            }
+        }
+        return out;
+    }
+
     int each(std::vector<std::shared_ptr<Live>> const& devs, std::function<bool(Live&)> const& fn) {
         std::atomic<int> ok{ 0 };
         std::vector<std::thread> ts;
@@ -684,18 +763,22 @@ public:
         c->args.push_back(Command::CommandArg("speed", "int", "Speed %").setRange(10, 200).setDefaultValue("100"));
 
         c = add("SmartHome WLED Preset", "Start a preset saved on WLED controllers", [this](auto const& a) {
-            int const id = argInt(a, 1, 1);
+            std::string const which = argStr(a, 1, "1");
             std::vector<std::shared_ptr<Live>> wled;
             for (auto& d : resolve(argStr(a, 0))) {
                 if (d->record().brand == "wled") {
                     wled.push_back(d);
                 }
             }
-            return std::to_string(each(wled, [&](Live& d) { return d.scene(id, argInt(a, 2, 100), 100); })) + "/" +
+            return std::to_string(each(wled, [&](Live& d) { return startPreset(d, which, argInt(a, 2, 100)); })) + "/" +
                    std::to_string(wled.size()) + " WLED set";
         });
         c->args.push_back(targetsArg());
-        c->args.push_back(Command::CommandArg("preset", "int", "Preset number").setRange(1, 250).setDefaultValue("1"));
+        // The editor lists the preset names saved on this FPP's WLEDs; a number
+        // (1-250) also works, as in playlists saved before names were offered.
+        c->args.push_back(Command::CommandArg("preset", "string", "Preset (name or number)")
+                              .setContentListUrl("api/plugin-apis/SmartHome/wled/presets", true)
+                              .setDefaultValue("1"));
         c->args.push_back(percentArg());
 
         add("SmartHome All Off", "Turn every smart home device off",
@@ -1130,6 +1213,9 @@ public:
                 j["status"]["on"] = s.on;
                 j["status"]["level"] = s.level;
                 j["status"]["detail"] = s.detail;
+                if (s.preset > 0) {
+                    j["status"]["preset"] = s.preset;
+                }
                 auto const seen = d->lastSeen();
                 j["status"]["lastSeen"] = seen.time_since_epoch().count() == 0
                                               ? Json::Value(0)
@@ -1175,8 +1261,12 @@ public:
         } else if (action == "identify") {
             ok = each(devs, [&](Live& d) { return identify(d); });
         } else if (action == "preset") {
-            int const id = b.get("preset", 0).asInt(), p = b.get("level", 100).asInt();
-            ok = each(devs, [&](Live& d) { return d.record().brand == "wled" && d.scene(id, p, 100); });
+            // By number ("preset": 3) or by name ("preset": "World of Color"),
+            // which each WLED looks up in its own presets.
+            Json::Value const pv = b.get("preset", 0);
+            std::string const which = pv.isString() ? pv.asString() : std::to_string(pv.asInt());
+            int const p = b.get("level", 100).asInt();
+            ok = each(devs, [&](Live& d) { return startPreset(d, which, p); });
         } else if (action == "refresh") {
             ok = each(devs, [&](Live& d) { return d.query().online; });
         }
@@ -1256,6 +1346,11 @@ public:
         }
         if (parts[0] == "control" && post) {
             return write(control(b));
+        }
+        if (parts[0] == "wled" && parts.size() >= 2 && parts[1] == "presets") {
+            // Every preset name saved on the WLEDs that answer, for FPP's command
+            // editor: a plain JSON array of names.
+            return write(wledPresetNames());
         }
         if (parts[0] == "discover") {
             if (post) {

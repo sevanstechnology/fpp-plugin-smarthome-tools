@@ -24,7 +24,8 @@
 <h3>Devices</h3>
 <p>Each device has a card with an online dot, an on/off switch and, for lights, brightness and colour.</p>
 <ul>
-  <li><b>WLED cards</b> also list the presets saved on that WLED.</li>
+  <li><b>WLED cards</b> also list the presets saved on that WLED; the one running is marked &#9654;.</li>
+  <li><b>WLED preset</b> (next to Refresh) starts a preset by name on every WLED shown that has it, so the search and filters choose which WLEDs.</li>
   <li><b>Search and filters</b> narrow the cards by name, IP, brand, group, or whether a device is in shows.</li>
   <li><b>Refresh</b> asks every device how it is right now.</li>
   <li><b>All off</b> turns off the devices currently shown.</li>
@@ -69,6 +70,7 @@
 
 <h3>Groups</h3>
 <p>A group switches several devices at once, from this tab or from FPP commands: use the group's name as the target. Put devices in a group from their card's <b>&hellip;</b> menu, or as you add them on the Discover tab.</p>
+<p>A group with WLEDs in it also has a <b>WLED preset</b> list. Choosing a preset starts it on every WLED in the group, looked up by name on each one, so the preset can have a different number on each WLED.</p>
 
 <h3>xLights</h3>
 <p>Devices in shows get a block of channels:</p>
@@ -108,7 +110,7 @@
   <tr><td><code>SmartHome Color</code></td><td>red, green, blue, brightness %</td></tr>
   <tr><td><code>SmartHome White</code></td><td>colour temperature (2200&ndash;6500 K), brightness %</td></tr>
   <tr><td><code>SmartHome Scene</code></td><td>a built-in WiZ scene, brightness %, speed</td></tr>
-  <tr><td><code>SmartHome WLED Preset</code></td><td>preset number (1&ndash;250), brightness %</td></tr>
+  <tr><td><code>SmartHome WLED Preset</code></td><td>preset name (the editor lists the names saved on your WLEDs) or number, brightness %</td></tr>
   <tr><td><code>SmartHome All On</code> / <code>All Off</code></td><td>every device</td></tr>
 </table>
 <p>The older <code>TPLink &hellip;</code> and <code>WiZ &hellip;</code> commands still work, so existing playlists keep running.</p>

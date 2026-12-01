@@ -51,6 +51,7 @@ $shtTapoSaved = !empty($pluginSettings['TapoAuthV2']) || !empty($pluginSettings[
         <option value="sequence">In shows</option>
         <option value="external">Home / commands only</option>
       </select>
+      <span id="shtBulkPresetBox"></span>
       <button class="sht-btn" id="shtRefresh" title="Ask every device how it is"><i class="fas fa-sync-alt"></i> Refresh</button>
       <button class="sht-btn" id="shtAllOff"><i class="fas fa-power-off"></i> All off</button>
     </div>

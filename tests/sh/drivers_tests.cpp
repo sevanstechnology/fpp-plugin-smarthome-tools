@@ -298,7 +298,7 @@ static void wled() {
         CHECK(log[3]["body"]["ps"].asInt() == 3 && log[3]["body"]["on"].asBool());
     }
     sh::Status st = ep->query();
-    CHECK(st.online && st.on == 1 && st.detail == "preset 3" && st.mac == "A4:CF:12:00:11:22");
+    CHECK(st.online && st.on == 1 && st.detail == "preset 3" && st.preset == 3 && st.mac == "A4:CF:12:00:11:22");
     Json::Value ps = ep->presets();
     CHECK(ps.isArray() && ps.size() == 3);
     if (ps.size() == 3) {

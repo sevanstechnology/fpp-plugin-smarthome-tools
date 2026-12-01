@@ -50,6 +50,7 @@ struct Status {
     int level = -1;       // brightness 0-100, -1 unknown
     std::string detail;   // e.g. firmware, RSSI, error
     std::string mac;      // when the reply carried one
+    int preset = -1;      // the saved preset it is showing (WLED), -1 none/unknown
 };
 
 // One device to talk to. apply() is called from that device's sender thread

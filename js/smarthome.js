@@ -153,7 +153,7 @@
         }
         h += '</div>';
         if (d.brand === 'wled') {
-            h += '<div class="sht-row"><select data-act="preset" class="grow" title="WLED preset">' + presetOptions(d.id) + '</select></div>';
+            h += '<div class="sht-row"><select data-act="preset" class="grow" title="WLED preset">' + presetOptions(d.id, st.preset) + '</select></div>';
         }
         h += '<div class="sht-row">';
         h += '<span class="sht-pill ' + (d.owner === 'sequence' ? 'show' : '') + '">' + (d.owner === 'sequence' ? 'In shows' : 'Home / commands') + '</span>';
@@ -172,11 +172,39 @@
 
     // WLED presets, read from each controller once per page load.
     var presets = {};
-    function presetOptions(id) {
+    function presetOptions(id, current) {
         var list = presets[id];
         var h = '<option value="">' + (list === undefined ? 'Loading presets…' : (list && list.length ? 'Start a preset…' : 'No presets saved')) + '</option>';
-        (list || []).forEach(function (p) { h += '<option value="' + p.id + '">' + p.id + ' · ' + esc(p.name) + '</option>'; });
+        (list || []).forEach(function (p) {
+            h += '<option value="' + p.id + '"' + (p.id === current ? ' selected' : '') + '>' + (p.id === current ? '▶ ' : '') + p.id + ' · ' + esc(p.name) + '</option>';
+        });
         return h;
+    }
+    // Preset names saved on any of these WLEDs, in preset-number order.
+    function presetNames(devs) {
+        var byId = [], seen = {};
+        devs.forEach(function (d) {
+            (presets[d.id] || []).forEach(function (p) { (byId[p.id] = byId[p.id] || []).push(p.name); });
+        });
+        var out = [];
+        byId.forEach(function (names) {
+            (names || []).forEach(function (n) { var k = n.toLowerCase(); if (!seen[k]) { seen[k] = 1; out.push(n); } });
+        });
+        return out;
+    }
+    function wledOf(devs) { return devs.filter(function (d) { return d.brand === 'wled'; }); }
+    // A preset picker for several WLEDs at once: starts the preset with that
+    // name on each one that has it.
+    function bulkPresetSelect(devs, attr) {
+        var names = presetNames(devs);
+        if (!names.length) { return ''; }
+        return '<select ' + attr + ' title="Start a preset on every WLED here that has it"><option value="">WLED preset…</option>' +
+            names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('') + '</select>';
+    }
+    function renderBulkPreset() {
+        var h = bulkPresetSelect(wledOf(filtered()), 'id="shtBulkPreset"');
+        var box = $('shtBulkPresetBox');
+        if (box.innerHTML !== h && !(document.activeElement && document.activeElement.id === 'shtBulkPreset')) { box.innerHTML = h; }
     }
     function loadPresets() {
         state.devices.forEach(function (d) {
@@ -186,7 +214,9 @@
                 presets[d.id] = r.presets || null;
             }).catch(function () { presets[d.id] = null; }).then(function () {
                 var sel = root.querySelector('.sht-card[data-id="' + d.id.replace(/"/g, '\\"') + '"] select[data-act=preset]');
-                if (sel) { sel.innerHTML = presetOptions(d.id); }
+                if (sel) { sel.innerHTML = presetOptions(d.id, d.status && d.status.preset); }
+                renderBulkPreset();
+                if ($('sht-groups').classList.contains('active')) { renderGroups(); }
             });
         });
     }
@@ -205,6 +235,7 @@
         }
         grid.innerHTML = list.map(deviceCard).join('');
         loadPresets();
+        renderBulkPreset();
     }
 
     function deviceById(id) {
@@ -235,7 +266,6 @@
             control([id], { action: 'color', r: parseInt(v.substr(1, 2), 16), g: parseInt(v.substr(3, 2), 16), b: parseInt(v.substr(5, 2), 16), level: 100 }, true);
         } else if (act === 'preset') {
             if (t.value) { control([id], { action: 'preset', preset: parseInt(t.value, 10) }); }
-            t.value = '';
         } else if (act === 'level') {
             clearTimeout(levelTimer);
             var val = parseInt(t.value, 10);
@@ -257,6 +287,13 @@
         if (act === 'menu' && id) { editDevice(deviceById(id)); }
     });
 
+    $('shtBulkPresetBox').addEventListener('change', function (ev) {
+        var t = ev.target;
+        if (!t.value) { return; }
+        var ids = wledOf(filtered()).map(function (d) { return d.id; });
+        control(ids, { action: 'preset', preset: t.value });
+        t.value = '';
+    });
     $('shtSearch').addEventListener('input', renderDevices);
     ['shtFilterBrand', 'shtFilterGroup', 'shtFilterOwner'].forEach(function (k) { $(k).addEventListener('change', renderDevices); });
     $('shtRefresh').addEventListener('click', function () {
@@ -493,13 +530,15 @@
             var list = groups[n];
             var on = list.filter(function (d) { return d.status && d.status.on === 1; }).length;
             var hasColor = list.some(function (d) { return d.kind === 'light-rgb' || d.kind === 'pixels'; });
+            var presetSel = bulkPresetSelect(wledOf(list), 'data-gact="preset" class="grow"');
             return '<div class="sht-card' + (on ? ' is-on' : '') + '" data-group="' + esc(n) + '">' +
                 '<div class="sht-card-top"><div class="sht-icon"><i class="fas fa-layer-group"></i></div><div class="grow">' +
                 '<div class="sht-name">' + esc(n) + '</div><div class="sht-sub">' + list.length + ' devices, ' + on + ' on</div></div></div>' +
                 '<div class="sht-sub">' + list.map(function (d) { return esc(d.name || d.ip); }).join(', ') + '</div>' +
                 '<div class="sht-row"><button class="sht-btn small primary" data-gact="on">On</button><button class="sht-btn small" data-gact="off">Off</button>' +
                 (hasColor ? '<input type="color" value="#ff0000" data-gact="color" title="Colour">' : '') +
-                '<span class="grow"></span><span class="sht-sub">Target: <code>' + esc(n) + '</code></span></div></div>';
+                '<span class="grow"></span><span class="sht-sub">Target: <code>' + esc(n) + '</code></span></div>' +
+                (presetSel ? '<div class="sht-row">' + presetSel + '</div>' : '') + '</div>';
         }).join('');
     }
     $('shtGroupGrid').addEventListener('click', function (ev) {
@@ -510,6 +549,14 @@
     });
     $('shtGroupGrid').addEventListener('change', function (ev) {
         var t = ev.target;
+        if (t.getAttribute('data-gact') === 'preset') {
+            if (!t.value) { return; }
+            var grp = t.closest('[data-group]').getAttribute('data-group');
+            var ids = wledOf(state.devices.filter(function (d) { return d.group === grp; })).map(function (d) { return d.id; });
+            control(ids, { action: 'preset', preset: t.value });
+            t.value = '';
+            return;
+        }
         if (t.getAttribute('data-gact') !== 'color') { return; }
         var g = t.closest('[data-group]').getAttribute('data-group');
         var v = t.value;
@@ -597,7 +644,7 @@
     load();
     setInterval(function () {
         var a = document.activeElement;
-        var busy = a && a.closest && a.closest('#shtDeviceGrid, #shtFound, #shtGroupGrid') && (a.type === 'range' || a.type === 'color');
+        var busy = a && a.closest && a.closest('#shtDeviceGrid, #shtFound, #shtGroupGrid') && (a.type === 'range' || a.type === 'color' || a.tagName === 'SELECT');
         if (!document.hidden && !$('shtModal').classList.contains('open') && !busy) { load(); }
     }, 10000);
 })();
