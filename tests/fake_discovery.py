@@ -3,20 +3,22 @@
 
 LEGACY_PORT answers like a Kasa HS300 strip (XOR get_sysinfo); TDP_PORT checks
 the probe the way a Tapo device would (header, CRC, RSA key) and answers like a
-Tapo P110. The optional TPAP ports play a device on TP-Link's newest login
-(TPAP): its discovery reply says so, and its KLAP handshake1 gets a small
-"200 OK" web page, as a real HS200 does.
+Tapo P110. The optional TPAP ports play a KP125M on TP-Link's newest login
+(TPAP): its discovery reply says so (with its tpap settings and owner), and
+its HTTP port is fake_tpap.py's device, which turns KLAP down with a small
+"200 OK" web page and takes a TPAP login.
 Usage: fake_discovery.py LEGACY_PORT TDP_PORT [TPAP_TDP_PORT TPAP_HTTP_PORT]
 """
 import binascii
+import hashlib
 import json
 import socket
 import struct
 import sys
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
-
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
+import fake_tpap
 
 
 def xor_encrypt(b):
@@ -69,25 +71,15 @@ def tdp(port, enc="KLAP", model="P110(US)", mac="AA-BB-CC-00-00-02"):
             "device_id": "x", "device_type": "SMART.TAPOPLUG", "device_model": model, "ip": "127.0.0.1",
             "mac": mac, "mgt_encrypt_schm": {"is_support_https": False, "encrypt_type": enc,
                                                              "http_port": 80, "lv": 2}}}
+        if enc == "TPAP":
+            reply["result"]["device_type"] = "SMART.KASAPLUG"
+            reply["result"]["owner"] = hashlib.md5(fake_tpap.USERNAME.encode()).hexdigest()
+            reply["result"]["tpap"] = {"tls": 0, "dac": 1, "noc": 1, "pake": [2], "port": 80}
         s.sendto(b"\x02\x00\x00\x01" + b"\x00" * 12 + json.dumps(reply).encode(), addr)
-
-
-class TpapHttp(BaseHTTPRequestHandler):
-    def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        body = b"<html><body><center>200 OK</center></body></html>"
-        self.send_response(200)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *a):
-        pass
 
 
 threading.Thread(target=legacy, args=(int(sys.argv[1]),), daemon=True).start()
 if len(sys.argv) >= 5:
-    threading.Thread(target=tdp, args=(int(sys.argv[3]), "TPAP", "P400M(US)", "AA-BB-CC-00-00-03"), daemon=True).start()
-    threading.Thread(target=lambda: HTTPServer(("127.0.0.1", int(sys.argv[4])), TpapHttp).serve_forever(),
-                     daemon=True).start()
+    threading.Thread(target=tdp, args=(int(sys.argv[3]), "TPAP", "KP125M(US)", "50-91-E3-00-00-03"), daemon=True).start()
+    threading.Thread(target=fake_tpap.serve, args=(int(sys.argv[4]),), daemon=True).start()
 tdp(int(sys.argv[2]))

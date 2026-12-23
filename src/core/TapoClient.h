@@ -13,24 +13,38 @@ namespace tplink {
 namespace klap {
 class Cipher;
 }
+namespace tpap {
+class SessionCipher;
+}
 
 // A native client for TP-Link's KLAP transport (HTTP on port 80): Tapo plugs,
 // strips and bulbs and newer Kasa devices with "SMART" JSON requests (call()),
 // and Kasa devices that moved their old "IOT" JSON onto KLAP (request()).
-// Nothing here depends on FPP.
+// Devices on TP-Link's newest login, TPAP (SPAKE2+, see Tpap.h), turn the KLAP
+// handshake down; the client notices and logs in over TPAP instead, for the
+// same SMART requests. Nothing here depends on FPP.
 namespace tapo {
 
-// What the client authenticates with: the KLAP auth hashes, never the
+// What the client authenticates with: hashes of the account, never the
 // password itself. v2 is what Tapo devices check, v1 what Kasa devices on KLAP
-// check. Either may be empty.
+// check, tpap what TPAP devices take (their pake_register asks for the
+// password as "password_shadow" 2, its SHA-1). Any may be empty.
 struct Credentials {
     std::string authV1;  // md5(md5(email) + md5(password)), 16 bytes
     std::string authV2;  // sha256(sha1(email) + sha1(password)), 32 bytes
+    std::string tpap;    // sha1(password), 20 bytes
+    // The account's email. Not secret; TPAP discovery replies carry the md5
+    // of their owner's, so a device in another account is left alone.
+    std::string username;
 
     static Credentials fromPassword(std::string const& email, std::string const& password);
     // From the base64 text the settings page stores. Bad base64 gives an empty hash.
-    static Credentials fromBase64(std::string const& authV1, std::string const& authV2);
-    bool empty() const { return authV1.empty() && authV2.empty(); }
+    static Credentials fromBase64(std::string const& authV1, std::string const& authV2,
+                                  std::string const& tpap = std::string());
+    bool empty() const { return authV1.empty() && authV2.empty() && tpap.empty(); }
+    // False when `ownerMd5` (from TPAP discovery) is set and is not this
+    // account's; true when either is unknown.
+    bool mayOwn(std::string const& ownerMd5) const;
 };
 
 struct Options {
@@ -77,6 +91,13 @@ public:
     // Drops the session so the next call handshakes again.
     void reset();
 
+    // Log in over TPAP straight away instead of trying KLAP first, for a
+    // device whose discovery reply said it is on TPAP. Leaves a session that
+    // is already open alone, and falls back to KLAP if the device says no.
+    void preferTpap();
+    // Whether the device last answered as one on TPAP.
+    bool usesTpap() const { return m_tpap.load(); }
+
     std::string const& host() const { return m_host; }
 
 private:
@@ -88,8 +109,17 @@ private:
     };
 
     bool post(std::string const& path, std::string const& body, HttpReply& reply, Options const& options,
-              std::string* error) const;
+              std::string* error, char const* contentType = "application/octet-stream") const;
     bool handshake(Options const& options, std::string* error);
+    // `notTpap` comes back true when the device answered, but not as one on TPAP.
+    bool tpapHandshake(Options const& options, bool& notTpap, std::string* error);
+    // One TPAP login request ({"method":"login","params":...}) and its result.
+    bool tpapLogin(std::string const& paramsJson, char const* step, json::Value& result, Options const& options,
+                   std::string* error, bool* answered = nullptr);
+    bool tpapSend(std::string const& json, std::string& reply, bool& sessionRejected, Options const& options,
+                  std::string* error);
+    bool hasSession() const;
+    void dropSession();
     bool send(std::string const& json, std::string& reply, bool& sessionRejected, Options const& options,
               std::string* error);
     // Handshakes when needed and sends; retries once on a refused session.
@@ -105,6 +135,14 @@ private:
     std::unique_ptr<klap::Cipher> m_cipher;
     std::string m_sessionCookie;
     std::chrono::steady_clock::time_point m_sessionExpires;
+
+    // TPAP: whether the device confirmed it is on it (written under m_mutex),
+    // whether to try it before KLAP, and the session once logged in.
+    std::atomic<bool> m_tpap{false};
+    std::atomic<bool> m_tryTpapFirst{false};
+    std::unique_ptr<tpap::SessionCipher> m_tpapCipher;
+    std::string m_tpapStok;
+    uint32_t m_tpapSeq = 0;
 };
 
 // The full request text: method, optional params, request_time_milis and

@@ -209,6 +209,9 @@ std::vector<Found> KasaDriver::discover(DiscoverContext const& ctx) {
                 f.extra["protocol"] = "klap";
                 f.extra["deviceType"] = type;
                 f.extra["httpPort"] = r["mgt_encrypt_schm"].get("http_port", 80).asInt();
+                if (enc == "TPAP") {
+                    f.extra["login"] = "tpap";
+                }
                 // Kind first, so devices we can't log in to yet still show as what they are.
                 if (hasWord(type, "BULB")) {
                     f.kind = Kind::LightRGB;
@@ -221,11 +224,33 @@ std::vector<Found> KasaDriver::discover(DiscoverContext const& ctx) {
                 if (enc == "AES") {
                     f.supported = false;
                     f.note = "Old firmware (AES); update it in the Tapo app";
-                } else if (enc == "TPAP") {
-                    // TP-Link's newest login (SPAKE2+ based); not supported yet.
-                    f.supported = false;
-                    f.note = "Uses TP-Link's newest login (TPAP), which isn't supported yet. Turn on Third-Party "
-                             "Compatibility in the Kasa or Tapo app (Me > Third-Party Services), then Discover again";
+                } else if (enc == "TPAP" && f.supported) {
+                    // TP-Link's newest login (SPAKE2+). The plugin does it on plain
+                    // HTTP with the account password (tls 0, pake 2), as the KP125M uses.
+                    Json::Value const& t = r["tpap"];
+                    int const tls = t.isObject() ? t.get("tls", 0).asInt() : 0;
+                    bool userpw = !t.isObject() || !t["pake"].isArray();
+                    if (t.isObject() && t["pake"].isArray()) {
+                        for (auto const& p : t["pake"]) {
+                            userpw = userpw || p.asInt() == 2;
+                        }
+                    }
+                    if (tls != 0) {
+                        f.supported = false;
+                        f.note = "Uses TP-Link's newest login (TPAP) over TLS (tls " + std::to_string(tls) +
+                                 "), which the plugin can't do yet";
+                    } else if (!userpw) {
+                        f.supported = false;
+                        f.note = "Uses TP-Link's newest login (TPAP) without the account password, which the "
+                                 "plugin can't do";
+                    } else if (!m_credentials.mayOwn(r.get("owner", "").asString())) {
+                        f.supported = false;
+                        f.note = "In another TP-Link account than the one on the Settings tab";
+                    } else if (m_credentials.tpap.empty()) {
+                        f.supported = false;
+                        f.note = "Uses TP-Link's newest login (TPAP). Enter the Kasa/Tapo account on the Settings "
+                                 "tab (again, if it was saved before this version), then Discover again";
+                    }
                 }
                 found[ip] = f;
             }
@@ -270,6 +295,9 @@ void KasaDriver::lookupNames(std::vector<Found>& found, std::atomic<bool> const*
             }
             uint16_t const port = static_cast<uint16_t>(f->extra.get("httpPort", 80).asUInt());
             tplink::tapo::Client client(ip, m_credentials, port);
+            if (f->extra.get("login", "").asString() == "tpap") {
+                client.preferTpap();
+            }
             tplink::tapo::Options o;
             o.connectTimeout = std::chrono::milliseconds(1500);
             o.ioTimeout = std::chrono::milliseconds(2500);
@@ -391,9 +419,14 @@ std::unique_ptr<Endpoint> KasaDriver::open(DeviceRecord const& d) {
         item = light ? std::unique_ptr<BaseItem>(new TPLinkLight(d.ip, 0, m_credentials))
                      : std::unique_ptr<BaseItem>(new TPLinkSwitch(d.ip, 0, d.outlet, m_credentials));
     }
+    bool const tpap = d.extra.get("login", "").asString() == "tpap";
+    if (tpap) {
+        // The item holds the shared client, so this reaches the same one.
+        tplink::tapo::Client::shared(d.ip, m_credentials)->preferTpap();
+    }
     std::string const ip = d.ip;
     int const outlet = d.outlet;
-    uint16_t const legacyPort = m_ports.legacy;
+    uint16_t const legacyPort = tpap ? 0 : m_ports.legacy;
     tplink::tapo::Credentials const creds = m_credentials;
     auto query = [ip, outlet, light, legacyPort, creds]() {
         Status st;
@@ -410,14 +443,16 @@ std::unique_ptr<Endpoint> KasaDriver::open(DeviceRecord const& d) {
             }
             st.detail = sys.get("sw_ver", "").asString();
         };
-        std::string const reply = udpRequest(ip, legacyPort, xorEncrypt("{\"system\":{\"get_sysinfo\":{}}}"),
-                                             std::chrono::milliseconds(300), 3);
+        std::string const reply = legacyPort == 0 ? std::string()
+                                                  : udpRequest(ip, legacyPort,
+                                                               xorEncrypt("{\"system\":{\"get_sysinfo\":{}}}"),
+                                                               std::chrono::milliseconds(300), 3);
         Json::Value const sys = parseJson(xorDecrypt(reply))["system"]["get_sysinfo"];
         if (sys.isObject()) {
             fromSysinfo(sys);
             return st;
         }
-        // A KLAP device: ask over KLAP.
+        // A KLAP or TPAP device: ask over that.
         auto client = tplink::tapo::Client::shared(ip, creds);
         tplink::tapo::Options o;
         o.connectTimeout = std::chrono::milliseconds(1500);

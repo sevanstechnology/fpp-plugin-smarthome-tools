@@ -281,10 +281,11 @@ public:
 
     void readCredentials() {
         auto s = readSettingsFile(cfg("plugin.fpp-plugin-smarthome-tools"));
-        if (s["TapoAuthV2"].empty() && s["TapoAuthV1"].empty()) {
+        if (s["TapoAuthV2"].empty() && s["TapoAuthV1"].empty() && s["TapoAuthTpap"].empty()) {
             s = readSettingsFile(cfg("plugin.fpp-plugin-tplink"));
         }
-        m_credentials = tplink::tapo::Credentials::fromBase64(s["TapoAuthV1"], s["TapoAuthV2"]);
+        m_credentials = tplink::tapo::Credentials::fromBase64(s["TapoAuthV1"], s["TapoAuthV2"], s["TapoAuthTpap"]);
+        m_credentials.username = s["TapoUsername"];
         if (m_credentials.empty() && !s["TapoPassword"].empty()) {
             m_credentials = tplink::tapo::Credentials::fromPassword(s["TapoUsername"], s["TapoPassword"]);
         }
