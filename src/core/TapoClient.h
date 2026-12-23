@@ -92,9 +92,10 @@ public:
     void reset();
 
     // Log in over TPAP straight away instead of trying KLAP first, for a
-    // device whose discovery reply said it is on TPAP.
+    // device whose discovery reply said it is on TPAP. Leaves a session that
+    // is already open alone, and falls back to KLAP if the device says no.
     void preferTpap();
-    // Whether the device turned out to be (or was said to be) on TPAP.
+    // Whether the device last answered as one on TPAP.
     bool usesTpap() const { return m_tpap.load(); }
 
     std::string const& host() const { return m_host; }
@@ -110,10 +111,11 @@ private:
     bool post(std::string const& path, std::string const& body, HttpReply& reply, Options const& options,
               std::string* error, char const* contentType = "application/octet-stream") const;
     bool handshake(Options const& options, std::string* error);
-    bool tpapHandshake(Options const& options, std::string* error);
+    // `notTpap` comes back true when the device answered, but not as one on TPAP.
+    bool tpapHandshake(Options const& options, bool& notTpap, std::string* error);
     // One TPAP login request ({"method":"login","params":...}) and its result.
     bool tpapLogin(std::string const& paramsJson, char const* step, json::Value& result, Options const& options,
-                   std::string* error);
+                   std::string* error, bool* answered = nullptr);
     bool tpapSend(std::string const& json, std::string& reply, bool& sessionRejected, Options const& options,
                   std::string* error);
     bool hasSession() const;
@@ -134,16 +136,13 @@ private:
     std::string m_sessionCookie;
     std::chrono::steady_clock::time_point m_sessionExpires;
 
-    // TPAP: whether to log in that way, and the session once logged in.
+    // TPAP: whether the device confirmed it is on it (written under m_mutex),
+    // whether to try it before KLAP, and the session once logged in.
     std::atomic<bool> m_tpap{false};
+    std::atomic<bool> m_tryTpapFirst{false};
     std::unique_ptr<tpap::SessionCipher> m_tpapCipher;
     std::string m_tpapStok;
     uint32_t m_tpapSeq = 0;
-    // A turned-down TPAP login counts toward the device's lockout, and the
-    // account won't change under this client (a new account makes a new
-    // client), so after one the client waits before trying again.
-    std::chrono::steady_clock::time_point m_loginRetryAt;
-    std::string m_loginError;
 };
 
 // The full request text: method, optional params, request_time_milis and

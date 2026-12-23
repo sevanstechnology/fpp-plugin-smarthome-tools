@@ -252,6 +252,48 @@ bool tpapSessionLost(long long code) {
 // the client waits this long before it tries again.
 constexpr long kTpapLoginRetrySeconds = 5 * 60;
 
+// Turned-down TPAP logins, by device and account. Kept for the whole process,
+// not per client: Discover makes a client of its own each time, and must not
+// spend another attempt on a login the device has just refused.
+class RefusedLogins {
+public:
+    using Key = std::tuple<std::string, uint16_t, std::string>;
+
+    // The reason, while the wait is still on; empty when a login may be tried.
+    std::string waiting(Key const& key) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto it = m_refused.find(key);
+        if (it == m_refused.end()) {
+            return std::string();
+        }
+        if (Clock::now() >= it->second.first) {
+            m_refused.erase(it);
+            return std::string();
+        }
+        return it->second.second;
+    }
+    void add(Key const& key, std::string const& reason) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_refused[key] = std::make_pair(Clock::now() + std::chrono::seconds(kTpapLoginRetrySeconds), reason);
+    }
+
+private:
+    std::mutex m_mutex;
+    std::map<Key, std::pair<Clock::time_point, std::string>> m_refused;
+};
+
+RefusedLogins& refusedLogins() {
+    static RefusedLogins r;
+    return r;
+}
+
+// The session id goes into the request line, so only take what fits in one.
+bool safeInPath(std::string const& s) {
+    return !s.empty() && s.size() <= 512 && std::all_of(s.begin(), s.end(), [](unsigned char c) {
+        return c > 0x20 && c < 0x7F && c != '/' && c != '?' && c != '#';
+    });
+}
+
 std::string newTerminalUuid() { return klap::base64(klap::md5(klap::randomBytes(16))); }
 
 long long nowMs() {
@@ -452,9 +494,9 @@ void Client::reset() {
     dropSession();
 }
 
-void Client::preferTpap() { m_tpap = true; }
+void Client::preferTpap() { m_tryTpapFirst = true; }
 
-bool Client::hasSession() const { return m_tpap ? m_tpapCipher != nullptr : m_cipher != nullptr; }
+bool Client::hasSession() const { return m_cipher != nullptr || m_tpapCipher != nullptr; }
 
 void Client::dropSession() {
     m_cipher.reset();
@@ -579,8 +621,18 @@ bool Client::post(std::string const& path, std::string const& body, HttpReply& r
 
 bool Client::handshake(Options const& options, std::string* error) {
     dropSession();
-    if (m_tpap) {
-        return tpapHandshake(options, error);
+    if (m_tpap || m_tryTpapFirst) {
+        bool notTpap = false;
+        if (tpapHandshake(options, notTpap, error)) {
+            return true;
+        }
+        if (!notTpap) {
+            return false;
+        }
+        // It answered, but not as a TPAP device: it was moved back to KLAP
+        // (Third-Party Compatibility does that), so carry on with KLAP.
+        m_tpap = false;
+        m_tryTpapFirst = false;
     }
 
     const std::string localSeed = klap::randomBytes(16);
@@ -590,11 +642,21 @@ bool Client::handshake(Options const& options, std::string* error) {
     }
     // Devices on TP-Link's newest login (TPAP) turn KLAP down: with HTTP 403, or
     // with a small "200 OK" web page instead of the 48-byte handshake reply.
-    // Those get a TPAP login instead, from here on.
+    // Ask those whether they are; a KLAP device that is only busy or starting
+    // up says no, and gets KLAP again next time.
     bool const page = !reply.body.empty() && reply.body[0] == '<';
     if (reply.status != 200 || (reply.body.size() != 48 && page)) {
-        m_tpap = true;
-        return tpapHandshake(options, error);
+        bool notTpap = false;
+        std::string tpapError;
+        if (tpapHandshake(options, notTpap, &tpapError)) {
+            return true;
+        }
+        if (!notTpap) {
+            return fail(error, tpapError);
+        }
+        return fail(error, "the device turned the KLAP login down (handshake1 got HTTP " +
+                               std::to_string(reply.status) + ") and doesn't answer as a TPAP device either (" +
+                               tpapError + ")");
     }
     if (reply.body.size() != 48) {
         return fail(error, "handshake1 reply was " + std::to_string(reply.body.size()) + " bytes, expected 48");
@@ -655,11 +717,14 @@ bool Client::handshake(Options const& options, std::string* error) {
 }
 
 bool Client::tpapLogin(std::string const& paramsJson, char const* step, json::Value& result, Options const& options,
-                       std::string* error) {
+                       std::string* error, bool* answered) {
     HttpReply reply;
     if (!post("/", "{\"method\":\"login\",\"params\":" + paramsJson + "}", reply, options, error,
               "application/json")) {
         return false;
+    }
+    if (answered != nullptr) {
+        *answered = true;
     }
     json::Value body;
     if (!json::parse(reply.body, body) || body.type != json::Value::Type::Object) {
@@ -678,25 +743,34 @@ bool Client::tpapLogin(std::string const& paramsJson, char const* step, json::Va
     return true;
 }
 
-bool Client::tpapHandshake(Options const& options, std::string* error) {
-    if (!m_loginError.empty() && Clock::now() < m_loginRetryAt) {
-        return fail(error, m_loginError + " (not trying again for a few minutes, so the device doesn't lock the "
-                                          "account out)");
+bool Client::tpapHandshake(Options const& options, bool& notTpap, std::string* error) {
+    notTpap = false;
+    const auto loginKey = std::make_tuple(m_host, m_port, m_credentials.tpap);
+
+    // What the device offers: TLS or plain HTTP, and which passcodes. This
+    // isn't a login attempt, so it doesn't count toward a lockout.
+    json::Value info;
+    bool answered = false;
+    if (!tpapLogin("{\"sub_method\":\"discover\"}", "discover", info, options, error, &answered)) {
+        notTpap = answered;
+        return false;
+    }
+    json::Value const* t = info.member("tpap");
+    if (t == nullptr || t->type != json::Value::Type::Object) {
+        notTpap = true;
+        return fail(error, "TPAP discover reply has no tpap settings");
+    }
+    m_tpap = true;
+
+    const std::string refused = refusedLogins().waiting(loginKey);
+    if (!refused.empty()) {
+        return fail(error, refused + " (not trying again for a few minutes, so the device doesn't lock the "
+                                     "account out)");
     }
     if (m_credentials.tpap.empty()) {
         return fail(error, "the device is on TP-Link's newest login (TPAP), and the plugin has no TPAP hash of the "
                            "Kasa/Tapo account yet. Enter the account email and password again on the plugin's "
                            "Settings tab and save");
-    }
-
-    // What the device offers: TLS or plain HTTP, and which passcodes.
-    json::Value info;
-    if (!tpapLogin("{\"sub_method\":\"discover\"}", "discover", info, options, error)) {
-        return false;
-    }
-    json::Value const* t = info.member("tpap");
-    if (t == nullptr || t->type != json::Value::Type::Object) {
-        return fail(error, "TPAP discover reply has no tpap settings");
     }
     const long long tls = numberOf(t->member("tls"));
     if (tls != 0) {
@@ -787,11 +861,12 @@ bool Client::tpapHandshake(Options const& options, std::string* error) {
                    "pake_share", done, options, &shareError)) {
         static std::string const kRefused = "TPAP pake_share: ";
         if (shareError.compare(0, kRefused.size() + 6, kRefused + "device") == 0) {
-            m_loginError = "the device turned the TPAP login down (" + shareError.substr(kRefused.size()) +
-                           "); check the Kasa/Tapo account email and password on the Settings tab, and that the "
-                           "device is in that account";
-            m_loginRetryAt = Clock::now() + std::chrono::seconds(kTpapLoginRetrySeconds);
-            return fail(error, m_loginError);
+            const std::string reason = "the device turned the TPAP login down (" +
+                                       shareError.substr(kRefused.size()) +
+                                       "); check the Kasa/Tapo account email and password on the Settings tab, and "
+                                       "that the device is in that account";
+            refusedLogins().add(loginKey, reason);
+            return fail(error, reason);
         }
         return fail(error, shareError);
     }
@@ -800,10 +875,10 @@ bool Client::tpapHandshake(Options const& options, std::string* error) {
     if (confirm == nullptr || !klap::base64Decode(confirm->asString(), devConfirm) ||
         devConfirm.size() != share.devConfirm.size() ||
         CRYPTO_memcmp(devConfirm.data(), share.devConfirm.data(), devConfirm.size()) != 0) {
-        m_loginError = "the device's TPAP proof didn't match: the Kasa/Tapo account password is probably wrong, or "
-                       "the device is in another account";
-        m_loginRetryAt = Clock::now() + std::chrono::seconds(kTpapLoginRetrySeconds);
-        return fail(error, m_loginError);
+        const std::string reason = "the device's TPAP proof didn't match: the Kasa/Tapo account password is "
+                                   "probably wrong, or the device is in another account";
+        refusedLogins().add(loginKey, reason);
+        return fail(error, reason);
     }
     json::Value const* stok = done.member("stok");
     if (stok == nullptr || stok->asString().empty()) {
@@ -815,7 +890,10 @@ bool Client::tpapHandshake(Options const& options, std::string* error) {
         return fail(error, "TPAP pake_share reply has no session id or start_seq");
     }
 
-    m_loginError.clear();
+    if (!safeInPath(stok->asString())) {
+        return fail(error, "TPAP pake_share reply has a malformed session id");
+    }
+
     m_tpapCipher.reset(new tpap::SessionCipher(cipher));
     m_tpapStok = stok->asString();
     m_tpapSeq = static_cast<uint32_t>(numberOf(startSeq));
@@ -864,7 +942,7 @@ bool Client::tpapSend(std::string const& json, std::string& replyText, bool& ses
 bool Client::send(std::string const& json, std::string& replyText, bool& sessionRejected, Options const& options,
                   std::string* error) {
     sessionRejected = false;
-    if (m_tpap) {
+    if (m_tpapCipher) {
         return tpapSend(json, replyText, sessionRejected, options, error);
     }
     int32_t seq = 0;

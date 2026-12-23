@@ -136,7 +136,7 @@ The Kasa/Tapo password is never stored, only the hashes the devices check.
 - A device in another TP-Link account than the one in Settings is left alone, and after a wrong password a TPAP device isn't tried again for 5 minutes: each refused login counts toward the device locking the account out.
 - The TPAP code is ported from [kasa-rs](https://github.com/cmackenzie1/kasa-rs) (MIT) and checked against python-kasa's TPAP work.
 
- Devices on another subnet or VLAN need the brand's ports allowed between the networks.
+Devices on another subnet or VLAN need the brand's ports allowed between the networks.
 
 ## Moving from fpp-plugin-tplink or fpp-plugin-wiz
 

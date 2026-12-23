@@ -1,7 +1,8 @@
 #pragma once
 
 // TP-Link Kasa and Tapo: legacy Kasa (UDP/TCP 9999), KLAP devices (Tapo,
-// newer Kasa) and TPAP devices (TP-Link's newest login, e.g. the KP125M). Discovery is the About page's PHP discovery ported to C++:
+// newer Kasa) and TPAP devices (TP-Link's newest login, e.g. the KP125M).
+// Discovery is the About page's PHP discovery ported to C++:
 // XOR get_sysinfo on UDP 9999, the TDP probe on 20002/20004, and a KLAP login
 // to read the names TDP replies leave out. Control reuses the existing device
 // classes (TPLinkSwitch, KasaKLAPSwitch ...).

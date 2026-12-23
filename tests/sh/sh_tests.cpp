@@ -303,6 +303,7 @@ static void tpapReset(uint16_t http) { sh::httpRequest("POST", "127.0.0.1", http
 static void tpapTests(uint16_t tdp, uint16_t http) {
     using tplink::tapo::Client;
     using tplink::tapo::Credentials;
+    using tplink::tpap::hexOf;
     sh::DiscoverContext ctx;
     ctx.duration = 600ms;
     ctx.sweep = { "127.0.0.1" };
@@ -381,6 +382,16 @@ static void tpapTests(uint16_t tdp, uint16_t http) {
         CHECK(err2.find("not trying again") != std::string::npos);
         Json::Value st = tpapState(http);
         CHECK(st["shares"].asInt() == 1 && st["bad_shares"].asInt() == 1);
+        // Nor by another client for the same device and account, as Discover makes.
+        Client again("127.0.0.1", Credentials::fromPassword(kTpapUser, "wrong"), http);
+        CHECK(!again.call("get_device_info", "", r, tplink::tapo::Options(), &err2));
+        CHECK(err2.find("not trying again") != std::string::npos && tpapState(http)["shares"].asInt() == 1);
+        // The right password isn't held up by the wrong one, and no message carries a hash or password.
+        Client right("127.0.0.1", creds, http);
+        CHECK(right.call("get_device_info", "", r, tplink::tapo::Options(), &err));
+        std::string const wrongHash = tplink::klap::sha1("wrong");
+        CHECK(err2.find("wrong\"") == std::string::npos && err2.find(hexOf(wrongHash)) == std::string::npos &&
+              err2.find(tplink::klap::base64(wrongHash)) == std::string::npos);
     }
 
     std::puts("TPAP: devices the plugin can't log in to say why");
@@ -408,6 +419,7 @@ static void tpapTests(uint16_t tdp, uint16_t http) {
     failsWith("{\"pake\":[0]}", "doesn't take the account password");
     failsWith("{\"passwd_id\":3}", "password_shadow 3");
     CHECK(tpapState(http)["shares"].asInt() == 0);
+    failsWith("{\"stok\":\"a/ds HTTP/1.1\\r\\nX: y\"}", "malformed session id");
 }
 
 int main(int argc, char** argv) {

@@ -100,6 +100,7 @@ def fresh_state():
         "tls": 0,
         "pake": [2],
         "passwd_id": 2,
+        "stok": "",              # hand out this session id instead of a random one
         "drop_session": False,   # answer the next /ds request with a plain "session expired"
         # What the device saw
         "klap_tries": 0,
@@ -184,7 +185,7 @@ def login(params):
             LOGIN.clear()
             return {"error_code": -40411}
         shared = hkdf(k_main, b"\x00" * 32, b"SharedKey", 32)
-        stok = secrets.token_hex(8)
+        stok = STATE["stok"] or secrets.token_hex(8)
         SESSIONS[stok] = (hkdf(shared, b"tp-kdf-salt-aes128-key", b"tp-kdf-info-aes128-key", 16),
                           hkdf(shared, b"tp-kdf-salt-aes128-iv", b"tp-kdf-info-aes128-iv", 12))
         LOGIN.clear()
