@@ -38,6 +38,7 @@ def fresh_state():
         "password": "s3cret!$ \"quoted\"",
         "version": 2,             # 2 = Tapo (SHA hashes), 1 = Kasa KLAP (MD5)
         "fail_next_403": 0,       # answer this many requests with HTTP 403
+        "fail_handshakes": 0,     # answer this many handshake1 requests with HTTP 503
         "fail_next_code": 0,      # answer the next request with this error_code
         "chunked": False,         # send replies with Transfer-Encoding: chunked
         # What the device saw
@@ -194,6 +195,10 @@ class Handler(BaseHTTPRequestHandler):
     def handshake1(self, local_seed):
         if len(local_seed) != 16:
             self.reply(400)
+            return
+        if STATE["fail_handshakes"] > 0:
+            STATE["fail_handshakes"] -= 1
+            self.reply(503)
             return
         t = transport()
         auth = t.generate_auth_hash(Credentials(STATE["username"], STATE["password"]))

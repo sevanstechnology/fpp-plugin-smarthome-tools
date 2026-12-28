@@ -23,7 +23,7 @@
 			},
 			{
 				"to": "your TP-Link Kasa and Tapo devices",
-				"what": "a login proof derived from your TP-Link account (the password itself is never sent)",
+				"what": "a login proof derived from your TP-Link account (neither the password nor its stored hashes are sent)",
 				"why": "newer Kasa and Tapo firmware only accepts commands after this local login",
 				"alwaysOn": false
 			}
@@ -37,7 +37,7 @@
 				"where": "plugin.smarthome.json in FPP's config directory, until you remove the device"
 			},
 			{
-				"what": "your TP-Link account email and hashes of its password (not the password)",
+				"what": "your TP-Link account email and hashes of its password (not the password). One of them, for devices on TP-Link's newest login (TPAP), is the password's plain SHA-1, so a weak password could be guessed back from it by someone who can read this file",
 				"about": "operator",
 				"keptDays": null,
 				"canDelete": true,

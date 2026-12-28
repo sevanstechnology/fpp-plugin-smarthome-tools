@@ -121,7 +121,7 @@
 <p>The older <code>TPLink &hellip;</code> and <code>WiZ &hellip;</code> commands still work, so existing playlists keep running.</p>
 
 <h3>Settings</h3>
-<p><b>Kasa / Tapo account:</b> Tapo devices, and Kasa devices on TP-Link's newer KLAP protocol, log in with the email and password of your Kasa or Tapo app. The password is not stored, only the hash the devices check. Newer Tapo firmware also needs <b>Third-Party Compatibility</b> turned on in the Tapo app (Me &rarr; Third-Party Services).</p>
+<p><b>Kasa / Tapo account:</b> Tapo devices, Kasa devices on TP-Link's newer KLAP protocol, and devices on TP-Link's newest login (TPAP, such as the KP125M on firmware 1.4) log in with the email and password of your Kasa or Tapo app. The password is not stored, only the hashes the devices check. For TPAP that hash is the password's SHA-1, which TPAP devices ask for; it isn't mixed with the email like the others, so a weak password could be guessed back from it by someone who reads this FPP's settings. An account saved before TPAP support has no TPAP hash: enter the password again and save.</p>
 
 <h3>If a device doesn't answer</h3>
 <ul>
@@ -130,7 +130,7 @@
   <li><b>Govee:</b> turn on <b>LAN Control</b> for the light in the Govee app.</li>
   <li><b>Hue:</b> press the bridge's link button, then click <b>Pair</b> within 30 seconds.</li>
   <li><b>Tapo:</b> check the account under Settings and Third-Party Compatibility in the Tapo app.</li>
-  <li><b>TP-Link device on TPAP:</b> some newer Kasa and Tapo firmware uses TP-Link's newest login (TPAP), which isn't supported yet; Discover marks these. Turning on <b>Third-Party Compatibility</b> in the Kasa or Tapo app (Me &rarr; Third-Party Services) switches them to a login the plugin uses.</li>
+  <li><b>TP-Link device on TPAP:</b> some newer Kasa and Tapo firmware uses TP-Link's newest login (TPAP). The plugin logs in to these over plain HTTP with the account password, as the KP125M does; Discover shows them as TPAP. If Discover says to enter the account, save it again under Settings. Devices that only take TPAP over TLS, or only a device default or setup code (TP-Link's device certificate), can't be used yet, and Discover says so; on some of them turning on <b>Third-Party Compatibility</b> in the Kasa or Tapo app (Me &rarr; Third-Party Services) switches to a login the plugin uses. After a wrong password a TPAP device isn't tried again for 5 minutes, because each refused login counts toward the device locking the account out.</li>
   <li><b>&ldquo;Did not accept the account&rdquo;</b> on one TP-Link device while others work: that device is set up under another TP-Link account, or still has an old password. Check which account it is in, in the Kasa or Tapo app.</li>
 </ul>
 

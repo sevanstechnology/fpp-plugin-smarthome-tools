@@ -18,6 +18,8 @@ if (!is_array($pluginSettings)) {
 $pluginSettings = tapoMigrateAccount($settings['configDirectory'], $pluginSettings);
 $shtTapoEmail = isset($pluginSettings['TapoUsername']) ? $pluginSettings['TapoUsername'] : "";
 $shtTapoSaved = !empty($pluginSettings['TapoAuthV2']) || !empty($pluginSettings['TapoAuthV1']);
+// Saved before TPAP support: the TPAP hash comes with the next save.
+$shtTapoNeedsTpap = $shtTapoSaved && empty($pluginSettings['TapoAuthTpap']);
 ?>
 <style><?php echo shtInline("css/smarthome.css"); ?></style>
 
@@ -108,7 +110,7 @@ $shtTapoSaved = !empty($pluginSettings['TapoAuthV2']) || !empty($pluginSettings[
   <!-- Settings -->
   <section class="sht-panel" id="sht-settings">
     <div class="sht-section"><h3>Kasa / Tapo account</h3></div>
-    <div class="sht-note">Tapo devices, and Kasa devices on TP-Link's newer KLAP protocol, log in with the TP-Link ID you use in the Kasa or Tapo app (both case-sensitive). The password isn't stored: only the hash the devices check. Newer Tapo firmware also needs <b>Third-Party Compatibility</b> on in the Tapo app.</div>
+    <div class="sht-note">Tapo devices, and Kasa devices on TP-Link's newer KLAP protocol, log in with the TP-Link ID you use in the Kasa or Tapo app (both case-sensitive), and so do devices on TP-Link's newest login, TPAP (the KP125M on firmware 1.4, for one). The password isn't stored: only the hashes the devices check.<?php if ($shtTapoNeedsTpap) { ?> <b>Enter the password again and save</b> to add the hash TPAP devices need.<?php } ?></div>
     <div class="sht-bar">
       <input type="text" id="shtTapoEmail" placeholder="Email" autocomplete="username" value="<?php echo htmlspecialchars($shtTapoEmail, ENT_QUOTES, 'UTF-8'); ?>">
       <input type="password" id="shtTapoPassword" class="sht-search" style="background:var(--sht-ink-2);color:var(--sht-paper);border:1px solid var(--sht-line);border-radius:10px;padding:8px 12px;min-height:38px" autocomplete="new-password" placeholder="<?php echo $shtTapoSaved ? 'Saved (enter to change)' : 'Password'; ?>">

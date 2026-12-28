@@ -4,7 +4,7 @@ all: libfpp-plugin-smarthome-tools.so
 debug: all
 
 # Device classes from the TP-Link plugin, used by the Kasa/Tapo driver
-OBJECTS_items = src/TPLinkItem.o src/TPLinkLight.o src/TPLinkSwitch.o src/BaseItem.o src/BaseSwitch.o 	src/BaseLight.o src/GoveeLight.o src/TasmotaLight.o src/TasmotaSwitch.o src/KasaKLAPItem.o src/KasaKLAPLight.o 	src/KasaKLAPSwitch.o src/core/KasaProtocol.o src/core/KasaSocket.o src/core/MiniJson.o src/core/RelaySender.o 	src/core/Klap.o src/core/TapoClient.o
+OBJECTS_items = src/TPLinkItem.o src/TPLinkLight.o src/TPLinkSwitch.o src/BaseItem.o src/BaseSwitch.o 	src/BaseLight.o src/GoveeLight.o src/TasmotaLight.o src/TasmotaSwitch.o src/KasaKLAPItem.o src/KasaKLAPLight.o 	src/KasaKLAPSwitch.o src/core/KasaProtocol.o src/core/KasaSocket.o src/core/MiniJson.o src/core/RelaySender.o 	src/core/Klap.o src/core/TapoClient.o src/core/Tpap.o
 # WiZ protocol
 OBJECTS_wiz = src/wiz/WizProtocol.o src/wiz/WizSocket.o src/wiz/WizDevice.o
 # Smart Home core and drivers

@@ -14,11 +14,14 @@ echo "settings page hashes match python-kasa\n";
 $h = tapoAuthHashes("a@b.c", "pw");
 check($h["TapoAuthV1"] === $argv[1], "TapoAuthV1");
 check($h["TapoAuthV2"] === $argv[2], "TapoAuthV2");
+// TPAP devices take the password's SHA-1 (python-kasa's password_shadow 2).
+check($h["TapoAuthTpap"] === "GpHWL3ymc5liWkNopqtdSjuqYHM=", "TapoAuthTpap");
 
 echo "saving keeps the hashes and drops the password\n";
 tapoSaveAccount("a@b.c", "pw");
 check($written["TapoUsername"] === "a@b.c", "username saved");
 check($written["TapoAuthV2"] === $argv[2], "hash saved");
+check($written["TapoAuthTpap"] === "GpHWL3ymc5liWkNopqtdSjuqYHM=", "TPAP hash saved");
 check(!array_key_exists("TapoPassword", $written), "password never written");
 check(in_array("TapoPassword", $deleted), "old password removed");
 

@@ -242,6 +242,32 @@ static void testSessionRecovery() {
     CHECK(num(deviceState(), "handshakes") == 5);
 }
 
+static void testKlapNotMistakenForTpap() {
+    std::puts("a KLAP device that hiccups, or was said to be on TPAP, stays usable over KLAP");
+    resetDevice();
+    auto c = client();
+    Value r;
+    std::string err;
+    tapo::Options o;
+    setDevice("{\"fail_handshakes\":1}");
+    CHECK(!c->call("get_device_info", "", r, o, &err));
+    CHECK(err.find("HTTP 503") != std::string::npos);
+    CHECK(!c->usesTpap());
+    CHECK(c->call("get_device_info", "", r, o, &err));
+
+    // The TPAP hint doesn't disturb a session that is already open.
+    c->preferTpap();
+    CHECK(c->call("set_device_info", "{\"device_on\":true}", r, o, &err));
+    CHECK(num(deviceState(), "handshakes") == 1);
+
+    // A device saved as TPAP that has since moved to KLAP
+    // (Third-Party Compatibility turned on in the app).
+    auto moved = client();
+    moved->preferTpap();
+    CHECK(moved->call("set_device_info", "{\"device_on\":false}", r, o, &err));
+    CHECK(!moved->usesTpap() && num(deviceState(), "handshakes") == 2);
+}
+
 static void testDeviceErrors() {
     std::puts("device error codes come back as failures");
     resetDevice();
@@ -353,6 +379,7 @@ int main(int argc, char** argv) {
     testFactoryDefaultAccount();
     testKasaKlapV1();
     testSessionRecovery();
+    testKlapNotMistakenForTpap();
     testDeviceErrors();
     testStripOutlets();
     testChildListWithoutPositions();
